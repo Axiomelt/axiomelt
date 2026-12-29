@@ -90,13 +90,17 @@ mod tests {
         assert!(!root_is_token_like("{}"));
         assert!(!root_is_token_like(r#"{"a": 1}"#));
         assert!(!root_is_token_like(r#"{"$type": "color"}"#));
-        assert!(!root_is_token_like(r#"{"$description": "d", "$extends": "{a}"}"#));
+        assert!(!root_is_token_like(
+            r#"{"$description": "d", "$extends": "{a}"}"#
+        ));
     }
 
     #[test]
     fn child_tokens_do_not_make_the_parent_token_like() {
         assert!(!root_is_token_like(r#"{"a": {"$value": 1}}"#));
-        assert!(!root_is_token_like(r#"{"$root": {"$value": 1}, "b": {"$value": 2}}"#));
+        assert!(!root_is_token_like(
+            r#"{"$root": {"$value": 1}, "b": {"$value": 2}}"#
+        ));
     }
 
     #[test]

@@ -1,0 +1,61 @@
+{
+    "version": "2025.10",
+    "sets": {
+        "primitives": {
+            "sources": [
+                {
+                    "$ref": "primitives/colors.tokens.json"
+                },
+                {
+                    "$ref": "primitives/size.tokens.json"
+                }
+            ]
+        }
+    },
+    "modifiers": {
+        "theme": {
+            "description": "Color theme",
+            "contexts": {
+                "light": [
+                    {
+                        "$ref": "theme/light.tokens.json"
+                    }
+                ],
+                "dark": [
+                    {
+                        "$ref": "theme/dark.tokens.json"
+                    }
+                ]
+            },
+            "default": "light"
+        },
+        "spacing": {
+            "description": "The spacing between elements",
+            "contexts": {
+                "compact": [
+                    {
+                        "$ref": "spacing/compact.tokens.json"
+                    }
+                ],
+                "normal": [],
+                "comfy": [
+                    {
+                        "$ref": "spacing/comfy.tokens.json"
+                    }
+                ]
+            },
+            "default": "normal"
+        }
+    },
+    "resolutionOrder": [
+        {
+            "$ref": "#/sets/primitives"
+        },
+        {
+            "$ref": "#/modifiers/theme"
+        },
+        {
+            "$ref": "#/modifiers/spacing"
+        }
+    ]
+}

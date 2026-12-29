@@ -1,0 +1,12 @@
+{
+    "spacing": {
+        "$type": "dimension",
+        "none": { "$value": "{size.0}" },
+        "xs": { "$value": "{size.3}" },
+        "sm": { "$value": "{size.4}" },
+        "md": { "$value": "{size.5}" },
+        "lg": { "$value": "{size.6}" },
+        "xl": { "$value": "{size.7}" },
+        "2xl": { "$value": "{size.8}" }
+    }
+}

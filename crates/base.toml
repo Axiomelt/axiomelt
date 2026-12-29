@@ -1,5 +1,5 @@
 #:schema ../config.schema.json
-logLevel = "Info"
+logLevel = "info"
 
 [css]
 enabled = false

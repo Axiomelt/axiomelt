@@ -24,6 +24,18 @@ use crate::{
     source::{SourceId, SourceMap, SourceSpan},
 };
 
+/// Why a layer is in the result: the set it belongs to, or the modifier context that was selected for it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize),
+    serde(tag = "type", rename_all = "camelCase")
+)]
+pub enum LayerVia {
+    Set { name: String },
+    Modifier { name: String, context: String },
+}
+
 pub struct Bundle {
     document: ResolverDocument,
     resolver_tree: Spanned<JsonValue>,
@@ -169,11 +181,25 @@ impl Bundle {
 
     /// The token layers for `input`, in `resolutionOrder` order (later layers win).
     pub fn layers(&self, input: &Input, diags: &mut DiagnosticStore) -> Option<Vec<Layer<'_>>> {
+        Some(
+            self.layers_with_via(input, diags)?
+                .into_iter()
+                .map(|(l, _)| l)
+                .collect(),
+        )
+    }
+
+    /// Like [`Bundle::layers`], and also says which set or modifier context each layer came from.
+    pub fn layers_with_via(
+        &self,
+        input: &Input,
+        diags: &mut DiagnosticStore,
+    ) -> Option<Vec<(Layer<'_>, LayerVia)>> {
         let selection = input.select(&self.document, diags)?;
         let mut layers = Vec::new();
-        let mut push = |s: &TokenSource| {
+        let mut push = |s: &TokenSource, via: LayerVia| {
             let tree = self.target(s)?;
-            layers.push(match s {
+            let layer = match s {
                 TokenSource::Inline { pointer, .. } => Layer {
                     source: self.document.source,
                     origin: LayerOrigin::Inline {
@@ -190,16 +216,34 @@ impl Bundle {
                         tree,
                     }
                 }
-            });
+            };
+            layers.push((layer, via));
             Some(())
         };
         for item in &self.document.order {
             match item {
-                OrderItem::Set(set) => set.sources.iter().try_for_each(&mut push)?,
-                OrderItem::Modifier(name) => self.document.modifiers[name].contexts
-                    [&selection[name]]
-                    .iter()
-                    .try_for_each(&mut push)?,
+                OrderItem::Set(set) => set.sources.iter().try_for_each(|s| {
+                    push(
+                        s,
+                        LayerVia::Set {
+                            name: set.name.clone(),
+                        },
+                    )
+                })?,
+                OrderItem::Modifier(name) => {
+                    let context = &selection[name];
+                    self.document.modifiers[name].contexts[context]
+                        .iter()
+                        .try_for_each(|s| {
+                            push(
+                                s,
+                                LayerVia::Modifier {
+                                    name: name.clone(),
+                                    context: context.clone(),
+                                },
+                            )
+                        })?
+                }
             }
         }
         Some(layers)
@@ -210,11 +254,23 @@ impl Bundle {
         let layers = self.layers(input, diags)?;
         compile(&layers, diags).ok()
     }
+
+    /// Compiles `input` and keeps what the layers were made of, which [`Compiled`] alone does not know.
+    pub fn compile_with_via(
+        &self,
+        input: &Input,
+        diags: &mut DiagnosticStore,
+    ) -> Option<(Compiled, Vec<LayerVia>)> {
+        let (layers, vias): (Vec<_>, Vec<_>) =
+            self.layers_with_via(input, diags)?.into_iter().unzip();
+        Some((compile(&layers, diags).ok()?, vias))
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ast::resolve::ResolvedValue;
     use crate::resolver::provider::MemorySources;
 
     const RESOLVER: &str = r##"{
@@ -264,15 +320,17 @@ mod tests {
         (b, d)
     }
 
-    fn components(c: &Compiled, path: &str) -> serde_json::Value {
-        let json = serde_json::to_value(c.resolved()).unwrap();
-        let token = json
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|t| t["path"] == serde_json::Value::from(path.split('.').collect::<Vec<_>>()))
-            .unwrap_or_else(|| panic!("no token {path}: {json}"));
-        token["value"]["value"]["components"].clone()
+    fn components(c: &Compiled, path: &str) -> [Option<f64>; 3] {
+        let parts: Vec<&str> = path.split('.').collect();
+        match &c
+            .resolved()
+            .find(&parts)
+            .unwrap_or_else(|| panic!("no token {path}"))
+            .value
+        {
+            ResolvedValue::Color(color) => color.components,
+            other => panic!("not a color: {other:?}"),
+        }
     }
 
     #[test]
@@ -298,11 +356,11 @@ mod tests {
         assert!(!d.has_errors(), "{:?}", d.diagnostics());
         assert_eq!(
             components(&light, "color.fg"),
-            serde_json::json!([0.1, 0.1, 0.1])
+            [Some(0.1), Some(0.1), Some(0.1)]
         );
         assert_eq!(
             components(&light, "color.bg"),
-            serde_json::json!([1.0, 1.0, 1.0])
+            [Some(1.0), Some(1.0), Some(1.0)]
         );
 
         let dark = b
@@ -311,12 +369,12 @@ mod tests {
         assert!(!d.has_errors(), "{:?}", d.diagnostics());
         assert_eq!(
             components(&dark, "color.bg"),
-            serde_json::json!([0.0, 0.0, 0.0])
+            [Some(0.0), Some(0.0), Some(0.0)]
         );
         // The alias in the dark context resolves against the later inline set.
         assert_eq!(
             components(&dark, "color.fg"),
-            serde_json::json!([1.0, 0.0, 0.0])
+            [Some(1.0), Some(0.0), Some(0.0)]
         );
     }
 

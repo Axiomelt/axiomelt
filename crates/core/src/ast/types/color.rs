@@ -25,8 +25,12 @@ use crate::{
     ir::pipeline::Analyzed,
 };
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
-#[serde(rename_all = "kebab-case")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize),
+    serde(rename_all = "kebab-case")
+)]
 pub enum ColorSpace {
     Srgb,
     SrgbLinear,
@@ -37,10 +41,8 @@ pub enum ColorSpace {
     Oklab,
     Oklch,
     DisplayP3,
-    #[serde(rename = "a98-rgb")]
     A98Rgb,
     ProphotoRgb,
-    #[serde(rename = "rec2020")]
     Rec2020,
     XyzD65,
     XyzD50,
@@ -483,6 +485,32 @@ fn hex_slot(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(feature = "serde")]
+    #[test]
+    fn serialized_color_spaces_match_the_dtcg_names() {
+        for space in [
+            ColorSpace::Srgb,
+            ColorSpace::SrgbLinear,
+            ColorSpace::Hsl,
+            ColorSpace::Hwb,
+            ColorSpace::Lab,
+            ColorSpace::Lch,
+            ColorSpace::Oklab,
+            ColorSpace::Oklch,
+            ColorSpace::DisplayP3,
+            ColorSpace::A98Rgb,
+            ColorSpace::ProphotoRgb,
+            ColorSpace::Rec2020,
+            ColorSpace::XyzD65,
+            ColorSpace::XyzD50,
+        ] {
+            assert_eq!(
+                serde_json::to_value(space).unwrap(),
+                serde_json::json!(space.as_str())
+            );
+        }
+    }
     use crate::{
         diagnostics::diagnostic::DiagnosticStore,
         ir::{

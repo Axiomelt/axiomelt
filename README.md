@@ -28,3 +28,69 @@ TokenFoundry is a personal project of mine. I am learning about design tokens, d
 I also have been on a journey to learn about user experience design and user interface design. I have been on a journey to learn about accessibility and inclusive design. I want to make tools that are accessible and inclusive for everyone.
 
 I believe in the power of open source software and the community. This is just a personal project, but if you find it useful, please let me know!
+
+## CLI configuration schema
+
+Regenerate the JSON Schema for `tokenfoundry.toml` from the CLI configuration types:
+
+```sh
+cargo run --manifest-path crates/Cargo.toml -p tokenfoundry-cli --bin generate-config-schema > config.schema.json
+```
+
+The generator writes JSON to standard output. TOML files can reference the schema with
+`#:schema` followed by a path relative to the TOML file.
+The CLI uses camelCase keys such as `logLevel` and `resolveAliases`;
+configuration inheritance via `extends` is not implemented.
+
+## CSS output
+
+The CSS build is experimental. For example:
+
+```sh
+cargo run --manifest-path crates/Cargo.toml -p tokenfoundry-cli --bin tokenfoundry-cli -- build crates/test/test.resolver.json
+```
+
+It writes analyzed token values to `output/css/output.css`, including context-specific
+overrides. Color tokens use CSS Color 4 syntax,
+preserving missing components and alpha; the optional DTCG hex fallback is not emitted.
+Whole-token aliases are preserved as CSS variables unless `css.resolveAliases` is enabled.
+References inside composite values are currently resolved to literals.
+
+Borders, shadows, and transitions normally use CSS shorthand values.
+`css.expandComposites = true` emits their components instead, such as
+`--button-border--width` and `--shadow--0--blur`. Shadow indices start at zero;
+the expanded `--inset` value is `true` or `false`. Typography always emits its
+five components, such as `--body--font-family` and `--body--letter-spacing`.
+Gradients always emit indexed `--color` and `--position` components because DTCG
+does not specify a gradient shape or direction. Custom dashed strokes emit
+`--dash-array` and `--line-cap`; borders using them emit separate color, width,
+and style components. These split tokens have no aggregate variable. Aliases
+to split tokens produce a variable for each corresponding component.
+
+## Tailwind CSS output
+
+Set `tailwind.enabled = true` to write raw CSS variables and resolver context
+variants to `output/tailwind/output.css`. This output does not generate Tailwind
+theme utilities; import the generated file from your Tailwind CSS entrypoint and
+map the variables to utilities there with `@theme inline`:
+
+```css
+@import "tailwindcss";
+@import "../output/tailwind/output.css";
+
+@theme inline {
+  --color-primary: var(--color-brand);
+}
+```
+
+Resolver variants are generated as `@custom-variant` directives named
+`{modifier}-{context}` (for example, `theme-dark:`), matching the
+`data-{modifier}` attributes used by the context-specific variable overrides.
+
+Tailwind output uses the CSS options for variable naming and value conversion,
+including `css.prefix`, `css.resolveAliases`, and `css.expandComposites`.
+
+`css.prefix` prepends the given prefix and a hyphen to variable names. Name
+collisions are errors. Negative border widths, shadow blurs, and transition
+durations cannot be used in CSS shorthand; enable `expandComposites` to emit
+their individual values instead.

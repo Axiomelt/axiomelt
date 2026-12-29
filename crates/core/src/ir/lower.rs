@@ -265,6 +265,77 @@ pub fn lower(arena: &Arena, merged: &Merged, diags: &mut impl DiagnosticSink) ->
     })
 }
 
+/// The `$` properties DTCG defines on groups and tokens.
+const KNOWN_PROPERTIES: [&str; 7] = [
+    "$type",
+    "$description",
+    "$deprecated",
+    "$extensions",
+    "$extends",
+    "$value",
+    "$ref",
+];
+
+/// The known property closest to `key`, if one is near enough to be a likely typo.
+pub(crate) fn suggest_property(key: &str) -> Option<&'static str> {
+    KNOWN_PROPERTIES
+        .iter()
+        .map(|known| (*known, edit_distance(key, known)))
+        .filter(|(_, distance)| *distance <= 2)
+        .min_by_key(|(_, distance)| *distance)
+        .map(|(known, _)| known)
+}
+
+/// The `$` properties on the object `node` that are not defined by DTCG.
+pub(crate) fn unknown_properties(arena: &Arena, node: NodeId) -> Vec<&str> {
+    let DtcgValueSyntax::Object(members) = &arena.get(node).value else {
+        return Vec::new();
+    };
+    members
+        .iter()
+        .map(|m| m.key.value.as_str())
+        .filter(|k| k.starts_with('$') && *k != "$root" && !KNOWN_PROPERTIES.contains(k))
+        .collect()
+}
+
+/// The span of the whole `"key": value` member whose value is `node`.
+fn member_span(arena: &Arena, node: NodeId) -> Option<crate::source::SourceSpan> {
+    let parent = arena.get(node).parent?;
+    let DtcgValueSyntax::Object(members) = &arena.get(parent).value else {
+        return None;
+    };
+    members
+        .iter()
+        .rev()
+        .find(|m| m.value == node)
+        .map(|m| m.span.clone())
+}
+
+/// Optimal string alignment distance: insertions, deletions, substitutions and adjacent swaps each cost one,
+/// so a transposed typo like `$valeu` is close to `$value`.
+fn edit_distance(a: &str, b: &str) -> usize {
+    let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
+    let mut d = vec![vec![0usize; b.len() + 1]; a.len() + 1];
+    for (i, row) in d.iter_mut().enumerate() {
+        row[0] = i;
+    }
+    for j in 0..=b.len() {
+        d[0][j] = j;
+    }
+    for i in 1..=a.len() {
+        for j in 1..=b.len() {
+            let cost = usize::from(a[i - 1] != b[j - 1]);
+            d[i][j] = (d[i - 1][j] + 1)
+                .min(d[i][j - 1] + 1)
+                .min(d[i - 1][j - 1] + cost);
+            if i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1] {
+                d[i][j] = d[i][j].min(d[i - 2][j - 2] + 1);
+            }
+        }
+    }
+    d[a.len()][b.len()]
+}
+
 struct Lowerer<'a> {
     arena: &'a Arena,
     props: Vec<Prop>,
@@ -402,14 +473,17 @@ impl Lowerer<'_> {
     }
 
     /// Handles the `$` properties groups and tokens share, validating the shape of each.
-    /// Unknown `$` properties are ignored here.
+    /// Unknown `$` properties are reported, since `$` is reserved and they are almost always typos.
     fn common_prop(&mut self, key: &str, node: NodeId, parent: PropId, common: &mut CommonProps) {
         let (slot, expected): (&mut Option<PropId>, &str) = match key {
             "$type" => (&mut common.type_, "a string"),
             "$description" => (&mut common.description, "a string"),
             "$deprecated" => (&mut common.deprecated, "a boolean or a string"),
             "$extensions" => (&mut common.extensions, "an object"),
-            _ => return,
+            _ => {
+                self.unknown_property(key, node);
+                return;
+            }
         };
 
         let ok = self.shape_ok(key, node, expected, |v| match key {
@@ -461,6 +535,22 @@ impl Lowerer<'_> {
                     ),
             );
         }
+    }
+
+    fn unknown_property(&mut self, key: &str, node: NodeId) {
+        if !key.starts_with('$') {
+            return;
+        }
+        let span =
+            member_span(self.arena, node).unwrap_or_else(|| self.arena.get(node).span.clone());
+        let mut diag = Diagnostic::new(DiagnosticCode::UnknownProperty)
+            .with_message(format!("`{key}` is not a known property"))
+            .primary(span, "unknown property");
+        diag = match suggest_property(key) {
+            Some(close) => diag.help(format!("did you mean `{close}`?")),
+            None => diag.help("names starting with `$` are reserved by DTCG"),
+        };
+        self.diags.emit(diag);
     }
 
     fn malformed(&mut self, name: &str, node: NodeId) {
@@ -801,6 +891,40 @@ mod tests {
 
         assert_eq!(f.codes(), [DiagnosticCode::InvalidName; 3]);
         assert_eq!(group(&l, &[]).members.len(), 4);
+    }
+
+    #[test]
+    fn unknown_dollar_properties_are_reported_with_a_suggestion() {
+        let (f, _) = one(
+            r#"{"g": {"$typ": "color", "t": {"$valeu": 1, "x": {"$value": 1}}, "u": {"$value": 1, "$zzzzzz": 2}}}"#,
+        );
+
+        assert_eq!(f.codes(), [DiagnosticCode::UnknownProperty; 3]);
+        let diags = f.diags.diagnostics();
+        assert!(
+            diags
+                .iter()
+                .any(|d| d.help.as_deref() == Some("did you mean `$type`?"))
+        );
+        assert!(
+            diags
+                .iter()
+                .any(|d| d.help.as_deref() == Some("did you mean `$value`?"))
+        );
+        assert!(
+            diags
+                .iter()
+                .any(|d| d.help.as_deref().unwrap().contains("reserved"))
+        );
+    }
+
+    #[test]
+    fn known_properties_and_plain_names_are_not_unknown() {
+        let (f, _) = one(
+            r#"{"g": {"$type": "color", "$extensions": {"$custom": 1}, "$root": {"$value": 1}, "t": {"$value": 1, "$deprecated": true}}}"#,
+        );
+
+        assert!(f.codes().is_empty());
     }
 
     #[test]

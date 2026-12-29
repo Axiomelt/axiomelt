@@ -8,3 +8,10 @@ edition.workspace = true
 [dependencies]
 chumsky = "0.13.0"
 logos = "0.16.1"
+
+[dev-dependencies]
+criterion = "0.8.2"
+
+[[bench]]
+name = "parse"
+harness = false

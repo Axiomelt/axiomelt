@@ -1,26 +1,27 @@
 //! The `pipeline` module runs the IR passes in order, so callers don't have to know the order or the gating rules.
 //!
 //! ```text
-//! layers ─► build arena ─► merge ─► lower ─► $extends ─► (cycle gate) ─► references ─► (cycle gate) ─► types ─► Analyzed
+//! layers ─► build arena ─► merge ─► lower ─► $extends ─► (cycle gate) ─► references ─► types ─► Analyzed
 //! ```
 //!
-//! The gates matter because later passes assume a finite, acyclic world. Type resolution walks "my type comes
-//! from my group, or from the token I refer to", and on a cycle that walk never ends. Stopping here means the
-//! next stage can recurse freely. Other errors (an unresolved alias, a bad shape) do *not* stop the pipeline:
-//! reporting as many independent problems as possible in one run is better for the user, and the later stages
-//! simply skip what could not be resolved.
+//! The one gate is the `$extends` cycle, because reference analysis would run on a half-expanded tree. A
+//! reference cycle does not stop anything: the reference pass reports it and drops the targets of the holders in
+//! it, so they read as unresolved and every later stage terminates. Other errors (an unresolved alias, a bad
+//! shape) do not stop the pipeline either: reporting as many independent problems as possible in one run is
+//! better for the user, and the later stages simply skip what could not be resolved.
 
 use indexmap::IndexMap;
 use json_spanned::parser::{JsonValue, Spanned};
 
 use crate::{
+    ast::reference::JsonPointer,
     diagnostics::{code::DiagnosticCode, diagnostic::DiagnosticStore},
     ir::{
         arena::{self, Arena},
         extends::expand_extends,
         lower::{Lowered, PropId, PropKind, ValueData, lower},
-        merge::{LayerOrigin, Merged},
-        node::DtcgValueSyntax,
+        merge::{LayerOrigin, Merged, MergedNode},
+        node::{DtcgValueSyntax, NodeId},
         refs::{References, resolve_references},
         types::{TypeMap, resolve_types},
     },
@@ -42,6 +43,17 @@ pub struct Analyzed {
     pub lowered: Lowered,
     pub references: References,
     pub types: TypeMap,
+    /// The layering result, kept so a token can be traced back to every layer that defined it.
+    pub merged: Merged,
+}
+
+/// One place a token was written. See [`Analyzed::definitions`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Definition {
+    /// Index into the layers passed to the pipeline, so later means higher precedence.
+    pub layer: usize,
+    pub origin: LayerOrigin,
+    pub span: SourceSpan,
 }
 
 /// Read helpers for the passes that build the final AST. Each takes a [`PropId`] and answers one question about it,
@@ -55,6 +67,58 @@ impl Analyzed {
     /// Where the author wrote `prop`.
     pub fn span(&self, prop: PropId) -> SourceSpan {
         self.arena.get(self.lowered.get(prop).origin).span.clone()
+    }
+
+    /// Every layer that defined the token at `path`, in layering order, so the last entry is the one that won.
+    /// Empty when `path` is not a token that was layered, such as a group or a token made by `$extends`.
+    pub fn definitions(&self, path: &[String]) -> Vec<Definition> {
+        let pointer = JsonPointer::new(path.to_vec());
+        let Some(MergedNode::Token { node, layer }) = self.merged.root.get(&pointer) else {
+            return Vec::new();
+        };
+        let define = |node: NodeId, layer: usize| Definition {
+            layer,
+            origin: self.merged.layers[layer].clone(),
+            span: self.arena.get(node).span.clone(),
+        };
+        let mut chain: Vec<_> = self
+            .merged
+            .shadows
+            .iter()
+            .filter(|s| s.path == pointer)
+            .map(|s| define(s.loser, s.loser_layer))
+            .collect();
+        chain.push(define(*node, *layer));
+        chain
+    }
+
+    /// The plain JSON behind `prop`, such as the contents of `$extensions`. Aliases and `$ref` objects are left as
+    /// written, since vendor data has no defined meaning here.
+    pub fn json(&self, prop: PropId) -> serde_json::Value {
+        self.node_json(self.lowered.get(prop).origin)
+    }
+
+    fn node_json(&self, node: NodeId) -> serde_json::Value {
+        use serde_json::{Map, Number, Value};
+        match &self.arena.get(node).value {
+            DtcgValueSyntax::Null | DtcgValueSyntax::Invalid => Value::Null,
+            DtcgValueSyntax::Bool(b) => Value::Bool(*b),
+            DtcgValueSyntax::Number(n) => match (n.as_u64(), n.as_i64()) {
+                (Some(u), _) => Value::from(u),
+                (None, Some(i)) => Value::from(i),
+                _ => Number::from_f64(n.as_f64()).map_or(Value::Null, Value::Number),
+            },
+            DtcgValueSyntax::String(s) => Value::String(s.clone()),
+            DtcgValueSyntax::Array(items) => {
+                Value::Array(items.iter().map(|i| self.node_json(*i)).collect())
+            }
+            DtcgValueSyntax::Object(members) => Value::Object(
+                members
+                    .iter()
+                    .map(|m| (m.key.value.clone(), self.node_json(m.value)))
+                    .collect::<Map<_, _>>(),
+            ),
+        }
     }
 
     /// The members of `prop` if it is a JSON object, and `None` for any other shape.
@@ -105,8 +169,6 @@ pub enum Blocked {
     NothingToCompile,
     /// `$extends` cycle. Reference analysis would run on a half-expanded tree, so it is skipped.
     ExtendsCycle,
-    /// A reference or alias cycle.
-    ReferenceCycle,
 }
 
 pub fn analyze(layers: &[Layer<'_>], diags: &mut DiagnosticStore) -> Result<Analyzed, Blocked> {
@@ -126,12 +188,7 @@ pub fn analyze(layers: &[Layer<'_>], diags: &mut DiagnosticStore) -> Result<Anal
         return Err(Blocked::ExtendsCycle);
     }
 
-    let before = diags.diagnostics().len();
     let references = resolve_references(&arena, &lowered, diags);
-    if emitted(diags, before, DiagnosticCode::ReferenceCycle) {
-        return Err(Blocked::ReferenceCycle);
-    }
-
     let types = resolve_types(&arena, &lowered, &references, diags);
 
     Ok(Analyzed {
@@ -139,6 +196,7 @@ pub fn analyze(layers: &[Layer<'_>], diags: &mut DiagnosticStore) -> Result<Anal
         lowered,
         references,
         types,
+        merged,
     })
 }
 
@@ -232,9 +290,26 @@ mod tests {
     }
 
     #[test]
-    fn a_reference_cycle_blocks() {
-        let (result, _) = run(&[r#"{"a": {"$value": "{b}"}, "b": {"$value": "{a}"}}"#]);
-        assert_eq!(result.unwrap_err(), Blocked::ReferenceCycle);
+    fn a_reference_cycle_is_reported_and_analysis_goes_on() {
+        let (result, diags) = run(&[
+            r#"{"a": {"$value": "{b}"}, "b": {"$value": "{a}"}, "t": {"$value": "{nope}"}}"#,
+        ]);
+        let analyzed = result.expect("a reference cycle does not block");
+        let codes: Vec<_> = diags.diagnostics().iter().map(|d| d.code).collect();
+        assert!(codes.contains(&DiagnosticCode::ReferenceCycle));
+        // The unresolved alias next to it is reported in the same run.
+        assert!(codes.contains(&DiagnosticCode::UnresolvedReference));
+        // The holders of the cycle read as broken, so nothing can loop on them.
+        for name in ["a", "b"] {
+            let token = analyzed.lowered.member(&[name]).unwrap();
+            let crate::ir::lower::PropKind::Token(t) = &analyzed.lowered.get(token).kind else {
+                panic!()
+            };
+            let crate::ir::lower::TokenBody::Value(v) = t.body else {
+                panic!()
+            };
+            assert_eq!(analyzed.target(v), None);
+        }
     }
 
     #[test]
@@ -280,27 +355,34 @@ mod tests {
     }
 
     #[test]
-    fn a_ref_cycle_blocks() {
+    fn a_ref_cycle_is_reported_but_does_not_block() {
         let (result, diags) = run(&[r##"{"a": {"$ref": "#/b"}, "b": {"$ref": "#/a"}}"##]);
-        assert_eq!(result.unwrap_err(), Blocked::ReferenceCycle);
+        let analyzed = result.expect("a reference cycle does not block");
         assert_eq!(diags.diagnostics()[0].code, DiagnosticCode::ReferenceCycle);
+        assert!(analyzed.references.targets.is_empty());
     }
 
     #[test]
-    fn a_ref_to_ancestor_creates_cycle_and_blocks() {
+    fn a_ref_to_ancestor_is_a_cycle_that_does_not_block() {
         // Referencing an ancestor container is a cycle via containment edge
         let (result, diags) = run(&[r##"{"group": {"token": {"$ref": "#/group"}}}"##]);
-        assert_eq!(result.unwrap_err(), Blocked::ReferenceCycle);
+        assert!(result.is_ok());
         assert_eq!(diags.diagnostics()[0].code, DiagnosticCode::ReferenceCycle);
     }
 
     #[test]
-    fn a_ref_cycle_formed_across_layers_blocks() {
-        let (result, _) = run(&[
+    fn a_ref_cycle_formed_across_layers_is_reported() {
+        let (result, diags) = run(&[
             r##"{"a": {"$value": 1}, "b": {"$ref": "#/a"}}"##,
             r##"{"a": {"$ref": "#/b"}}"##,
         ]);
-        assert_eq!(result.unwrap_err(), Blocked::ReferenceCycle);
+        assert!(result.is_ok());
+        assert!(
+            diags
+                .diagnostics()
+                .iter()
+                .any(|d| d.code == DiagnosticCode::ReferenceCycle)
+        );
     }
 
     #[test]
@@ -317,11 +399,17 @@ mod tests {
 
     #[test]
     fn a_cycle_formed_by_a_later_layer_is_found() {
-        let (result, _) = run(&[
+        let (result, diags) = run(&[
             r#"{"a": {"$value": 1}, "b": {"$value": "{a}"}}"#,
             r#"{"a": {"$value": "{b}"}}"#,
         ]);
-        assert_eq!(result.unwrap_err(), Blocked::ReferenceCycle);
+        assert!(result.is_ok());
+        assert!(
+            diags
+                .diagnostics()
+                .iter()
+                .any(|d| d.code == DiagnosticCode::ReferenceCycle)
+        );
     }
 
     #[test]

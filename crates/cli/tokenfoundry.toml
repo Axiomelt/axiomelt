@@ -1,8 +1,12 @@
 #:schema ../../config.schema.json
 extends = "../base.toml"
 
-logLevel = "Debug"
+logLevel = "debug"
 
 [css]
 enabled = true
-prefix = "tf"
+add_token_comments = true
+add_group_comments = true
+
+[tailwind]
+enabled = true

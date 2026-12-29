@@ -90,7 +90,13 @@ fn collect_pending(
             continue;
         };
         if let Some(target) = parse_target(arena, lowered, extends_prop, diags) {
-            pending.insert(id, Pending { extends_prop, target });
+            pending.insert(
+                id,
+                Pending {
+                    extends_prop,
+                    target,
+                },
+            );
         }
     }
 
@@ -105,15 +111,16 @@ fn parse_target(
 ) -> Option<Target> {
     let raw = arena.get(lowered.get(prop).origin);
 
-    let error = |diags: &mut dyn DiagnosticSink, message: String, label: &str, help: Option<String>| {
-        let mut diag = Diagnostic::new(DiagnosticCode::InvalidReference)
-            .with_message(message)
-            .primary(raw.span.clone(), label);
-        if let Some(help) = help {
-            diag = diag.help(help);
-        }
-        diags.emit(diag);
-    };
+    let error =
+        |diags: &mut dyn DiagnosticSink, message: String, label: &str, help: Option<String>| {
+            let mut diag = Diagnostic::new(DiagnosticCode::InvalidReference)
+                .with_message(message)
+                .primary(raw.span.clone(), label);
+            if let Some(help) = help {
+                diag = diag.help(help);
+            }
+            diags.emit(diag);
+        };
 
     match &raw.value {
         DtcgValueSyntax::String(text) => match parse_alias(text) {
@@ -133,7 +140,12 @@ fn parse_target(
             let reference = members.iter().rev().find(|m| m.key.value == "$ref")?;
             let ref_raw = arena.get(reference.value);
             let DtcgValueSyntax::String(text) = &ref_raw.value else {
-                error(diags, "`$ref` must be a string".into(), "expected a JSON pointer string", None);
+                error(
+                    diags,
+                    "`$ref` must be a string".into(),
+                    "expected a JSON pointer string",
+                    None,
+                );
                 return None;
             };
 
@@ -142,17 +154,27 @@ fn parse_target(
                     Some(Target::Pointer(reference.fragment().clone()))
                 }
                 Ok(reference) => {
-                    let path = reference.document().and_then(|d| d.path()).unwrap_or_default();
+                    let path = reference
+                        .document()
+                        .and_then(|d| d.path())
+                        .unwrap_or_default();
                     error(
                         diags,
-                        format!("`$extends` references to other files (`{path}`) are not supported yet"),
+                        format!(
+                            "`$extends` references to other files (`{path}`) are not supported yet"
+                        ),
                         "only `#/...` references are resolved",
                         None,
                     );
                     None
                 }
                 Err(err) => {
-                    error(diags, format!("`{text}` is not a valid reference"), &format!("{err:?}"), err.hint());
+                    error(
+                        diags,
+                        format!("`{text}` is not a valid reference"),
+                        &format!("{err:?}"),
+                        err.hint(),
+                    );
                     None
                 }
             }
@@ -183,21 +205,31 @@ fn report_invalid_target(
     target_id: PropId,
     diags: &mut impl DiagnosticSink,
 ) {
-    let span = arena.get(lowered.get(pending.extends_prop).origin).span.clone();
+    let span = arena
+        .get(lowered.get(pending.extends_prop).origin)
+        .span
+        .clone();
     let kind = match lowered.get(target_id).kind {
         PropKind::Token(_) => "a token",
         _ => "not a group",
     };
     diags.emit(
         Diagnostic::new(DiagnosticCode::InvalidExtendsTarget)
-            .with_message(format!("`$extends` must refer to a group, but `{}` is {kind}", show(&pending.target)))
+            .with_message(format!(
+                "`$extends` must refer to a group, but `{}` is {kind}",
+                show(&pending.target)
+            ))
             .primary(span, "this is not a group"),
     );
 }
 
 /// Whether `root` or any group below it still has an unexpanded `$extends`. Copying such a group now would
 /// copy an incomplete one.
-fn subtree_has_pending(lowered: &Lowered, root: PropId, pending: &IndexMap<PropId, Pending>) -> bool {
+fn subtree_has_pending(
+    lowered: &Lowered,
+    root: PropId,
+    pending: &IndexMap<PropId, Pending>,
+) -> bool {
     pending_in_subtree(lowered, root, pending).next().is_some()
 }
 
@@ -237,7 +269,10 @@ fn report_leftovers(
         match resolve(lowered, &entry.target) {
             None => diags.emit(
                 Diagnostic::new(DiagnosticCode::UnresolvedExtends)
-                    .with_message(format!("`$extends` target `{}` does not exist", show(&entry.target)))
+                    .with_message(format!(
+                        "`$extends` target `{}` does not exist",
+                        show(&entry.target)
+                    ))
                     .primary(span(entry), "no group has this path"),
             ),
             Some(target) => {
@@ -266,9 +301,16 @@ fn report_leftovers(
         let mut diag = Diagnostic::new(DiagnosticCode::ExtendsCycle)
             .with_message(format!(
                 "circular `$extends`: {}",
-                members.iter().map(|m| lowered.path_of(*m)).collect::<Vec<_>>().join(", ")
+                members
+                    .iter()
+                    .map(|m| lowered.path_of(*m))
+                    .collect::<Vec<_>>()
+                    .join(", ")
             ))
-            .primary(span(&pending[&first]), "this group ends up extending itself");
+            .primary(
+                span(&pending[&first]),
+                "this group ends up extending itself",
+            );
         for member in iter {
             diag = diag.secondary(span(&pending[member]), "part of the same cycle");
         }
@@ -321,7 +363,12 @@ fn merge_into(l: &mut Lowered, dst: PropId, src: PropId) {
 }
 
 fn slots(c: &mut CommonProps) -> [&mut Option<PropId>; 4] {
-    [&mut c.type_, &mut c.description, &mut c.deprecated, &mut c.extensions]
+    [
+        &mut c.type_,
+        &mut c.description,
+        &mut c.deprecated,
+        &mut c.extensions,
+    ]
 }
 
 fn slots_of(c: &CommonProps) -> [Option<PropId>; 4] {
@@ -337,7 +384,11 @@ fn copy(l: &mut Lowered, src: PropId, parent: PropId) -> PropId {
         PropKind::Group(mut g) => {
             g.common = copy_common(l, g.common, id);
             g.extends = g.extends.map(|e| copy(l, e, id));
-            g.members = g.members.into_iter().map(|(k, m)| (k, copy(l, m, id))).collect();
+            g.members = g
+                .members
+                .into_iter()
+                .map(|(k, m)| (k, copy(l, m, id)))
+                .collect();
             PropKind::Group(g)
         }
         PropKind::Token(mut t) => {
@@ -353,7 +404,9 @@ fn copy(l: &mut Lowered, src: PropId, parent: PropId) -> PropId {
             PropKind::Token(t)
         }
         PropKind::Value(v) => PropKind::Value(match v {
-            ValueData::Array(items) => ValueData::Array(items.into_iter().map(|i| copy(l, i, id)).collect()),
+            ValueData::Array(items) => {
+                ValueData::Array(items.into_iter().map(|i| copy(l, i, id)).collect())
+            }
             ValueData::Object(map) => {
                 ValueData::Object(map.into_iter().map(|(k, v)| (k, copy(l, v, id))).collect())
             }
@@ -393,7 +446,11 @@ mod tests {
     fn run(docs: &[&str]) -> Run {
         let (arena, mut lowered, mut diags) = lower_docs(docs);
         expand_extends(&arena, &mut lowered, &mut diags);
-        Run { arena, lowered, diags }
+        Run {
+            arena,
+            lowered,
+            diags,
+        }
     }
 
     fn codes(r: &Run) -> Vec<DiagnosticCode> {
@@ -401,7 +458,10 @@ mod tests {
     }
 
     fn names(r: &Run, path: &[&str]) -> Vec<String> {
-        let id = r.lowered.member(path).unwrap_or_else(|| panic!("no member {path:?}"));
+        let id = r
+            .lowered
+            .member(path)
+            .unwrap_or_else(|| panic!("no member {path:?}"));
         match &r.lowered.get(id).kind {
             PropKind::Group(g) => g.members.keys().cloned().collect(),
             other => panic!("expected group, got {other:?}"),
@@ -410,9 +470,16 @@ mod tests {
 
     /// The `$value` number of the token at `path`.
     fn number(r: &Run, path: &[&str]) -> u64 {
-        let id = r.lowered.member(path).unwrap_or_else(|| panic!("no token {path:?}"));
-        let PropKind::Token(t) = &r.lowered.get(id).kind else { panic!("not a token: {path:?}") };
-        let TokenBody::Value(v) = t.body else { panic!("no value") };
+        let id = r
+            .lowered
+            .member(path)
+            .unwrap_or_else(|| panic!("no token {path:?}"));
+        let PropKind::Token(t) = &r.lowered.get(id).kind else {
+            panic!("not a token: {path:?}")
+        };
+        let TokenBody::Value(v) = t.body else {
+            panic!("no value")
+        };
         match &r.arena.get(r.lowered.get(v).origin).value {
             DtcgValueSyntax::Number(n) => n.as_u64().unwrap(),
             other => panic!("expected number, got {other:?}"),
@@ -458,8 +525,10 @@ mod tests {
 
     #[test]
     fn nested_groups_merge_deeply() {
-        let r = run(&[r#"{"base": {"g": {"x": {"$value": 1}, "y": {"$value": 2}}, "t": {"$value": 3}},
-                        "derived": {"$extends": "{base}", "g": {"y": {"$value": 20}, "z": {"$value": 30}}}}"#]);
+        let r = run(&[
+            r#"{"base": {"g": {"x": {"$value": 1}, "y": {"$value": 2}}, "t": {"$value": 3}},
+                        "derived": {"$extends": "{base}", "g": {"y": {"$value": 20}, "z": {"$value": 30}}}}"#,
+        ]);
 
         assert_eq!(names(&r, &["derived", "g"]), ["x", "y", "z"]);
         assert_eq!(number(&r, &["derived", "g", "x"]), 1);
@@ -477,18 +546,23 @@ mod tests {
 
     #[test]
     fn group_properties_are_inherited_unless_set_locally() {
-        let r = run(&[r#"{"base": {"$type": "color", "$description": "base", "a": {"$value": 1}},
-                        "d1": {"$extends": "{base}"}, "d2": {"$extends": "{base}", "$type": "dimension"}}"#]);
+        let r = run(&[
+            r#"{"base": {"$type": "color", "$description": "base", "a": {"$value": 1}},
+                        "d1": {"$extends": "{base}"}, "d2": {"$extends": "{base}", "$type": "dimension"}}"#,
+        ]);
 
         assert_eq!(type_of(&r, &["d1"]), Some("color".into()));
         assert_eq!(type_of(&r, &["d2"]), Some("dimension".into()));
-        let PropKind::Group(g) = &r.lowered.get(r.lowered.member(&["d2"]).unwrap()).kind else { panic!() };
+        let PropKind::Group(g) = &r.lowered.get(r.lowered.member(&["d2"]).unwrap()).kind else {
+            panic!()
+        };
         assert!(g.common.description.is_some());
     }
 
     #[test]
     fn copies_get_fresh_ids_and_remember_where_they_came_from() {
-        let r = run(&[r#"{"base": {"a": {"$value": {"k": [1]}}}, "derived": {"$extends": "{base}"}}"#]);
+        let r =
+            run(&[r#"{"base": {"a": {"$value": {"k": [1]}}}, "derived": {"$extends": "{base}"}}"#]);
 
         let original = r.lowered.member(&["base", "a"]).unwrap();
         let copy = r.lowered.member(&["derived", "a"]).unwrap();
@@ -538,7 +612,9 @@ mod tests {
 
     #[test]
     fn extends_accepts_a_ref_object() {
-        let r = run(&[r##"{"base": {"a": {"$value": 1}}, "derived": {"$extends": {"$ref": "#/base"}}}"##]);
+        let r = run(&[
+            r##"{"base": {"a": {"$value": 1}}, "derived": {"$extends": {"$ref": "#/base"}}}"##,
+        ]);
         assert_eq!(names(&r, &["derived"]), ["a"]);
         assert!(r.diags.diagnostics().is_empty());
     }
@@ -557,7 +633,9 @@ mod tests {
 
     #[test]
     fn extends_cycles_are_reported_once_with_every_member() {
-        let r = run(&[r#"{"a": {"$extends": "{b}"}, "b": {"$extends": "{c}"}, "c": {"$extends": "{a}"}}"#]);
+        let r = run(&[
+            r#"{"a": {"$extends": "{b}"}, "b": {"$extends": "{c}"}, "c": {"$extends": "{a}"}}"#,
+        ]);
 
         assert_eq!(codes(&r), [DiagnosticCode::ExtendsCycle]);
         assert_eq!(r.diags.diagnostics()[0].labels.len(), 3);
@@ -572,26 +650,35 @@ mod tests {
         ] {
             let r = run(&[doc]);
             // The last case is not a cycle: the child is complete, so the parent can inherit it.
-            let expected: &[DiagnosticCode] = if doc.contains("parent.child") { &[] } else { &[DiagnosticCode::ExtendsCycle] };
+            let expected: &[DiagnosticCode] = if doc.contains("parent.child") {
+                &[]
+            } else {
+                &[DiagnosticCode::ExtendsCycle]
+            };
             assert_eq!(codes(&r), expected, "doc: {doc}");
         }
     }
 
     #[test]
     fn groups_waiting_on_a_cycle_are_not_reported_again() {
-        let r = run(&[r#"{"a": {"$extends": "{b}"}, "b": {"$extends": "{a}"}, "c": {"$extends": "{a}"}}"#]);
+        let r = run(&[
+            r#"{"a": {"$extends": "{b}"}, "b": {"$extends": "{a}"}, "c": {"$extends": "{a}"}}"#,
+        ]);
         assert_eq!(codes(&r), [DiagnosticCode::ExtendsCycle]);
     }
 
     #[test]
     fn unresolved_targets_are_reported() {
-        let r = run(&[r##"{"a": {"$extends": "{missing}"}, "b": {"$extends": {"$ref": "#/nope"}}}"##]);
+        let r =
+            run(&[r##"{"a": {"$extends": "{missing}"}, "b": {"$extends": {"$ref": "#/nope"}}}"##]);
         assert_eq!(codes(&r), [DiagnosticCode::UnresolvedExtends; 2]);
     }
 
     #[test]
     fn extending_a_token_or_a_property_is_rejected() {
-        let r = run(&[r##"{"t": {"$value": 1}, "a": {"$extends": "{t}"}, "b": {"$extends": {"$ref": "#/t/$value"}}}"##]);
+        let r = run(&[
+            r##"{"t": {"$value": 1}, "a": {"$extends": "{t}"}, "b": {"$extends": {"$ref": "#/t/$value"}}}"##,
+        ]);
         assert_eq!(codes(&r), [DiagnosticCode::InvalidExtendsTarget; 2]);
         // Nothing was inherited.
         assert!(names(&r, &["a"]).is_empty());
@@ -599,8 +686,10 @@ mod tests {
 
     #[test]
     fn malformed_and_unsupported_extends_are_reported() {
-        let r = run(&[r##"{"a": {"$extends": "base"}, "b": {"$extends": "{x..y}"}, "c": {"$extends": {"$ref": "other.json#/x"}},
-                         "d": {"$extends": {"$ref": 5}}, "e": {"$extends": {"$ref": "C:\\a.json"}}}"##]);
+        let r = run(&[
+            r##"{"a": {"$extends": "base"}, "b": {"$extends": "{x..y}"}, "c": {"$extends": {"$ref": "other.json#/x"}},
+                         "d": {"$extends": {"$ref": 5}}, "e": {"$extends": {"$ref": "C:\\a.json"}}}"##,
+        ]);
 
         assert_eq!(codes(&r), [DiagnosticCode::InvalidReference; 5]);
         assert!(r.diags.diagnostics()[4].help.is_some());
@@ -617,14 +706,20 @@ mod tests {
     // The reason for the whole design: inherited tokens are real nodes the reference graph can tell apart.
     #[test]
     fn inherited_tokens_are_resolved_as_separate_holders() {
-        let (arena, mut lowered, mut diags) = lower_docs(&[r#"{"base": {"x": {"$value": "{base.y}"}, "y": {"$value": 1}},
-                        "derived": {"$extends": "{base}", "y": {"$value": 2}}}"#]);
+        let (arena, mut lowered, mut diags) = lower_docs(&[
+            r#"{"base": {"x": {"$value": "{base.y}"}, "y": {"$value": 1}},
+                        "derived": {"$extends": "{base}", "y": {"$value": 2}}}"#,
+        ]);
         expand_extends(&arena, &mut lowered, &mut diags);
         let refs: References = resolve_references(&arena, &lowered, &mut diags);
 
         assert!(diags.diagnostics().is_empty());
-        let base_x = lowered.resolve_pointer(&JsonPointer::from_segments(["base", "x", "$value"])).unwrap();
-        let derived_x = lowered.resolve_pointer(&JsonPointer::from_segments(["derived", "x", "$value"])).unwrap();
+        let base_x = lowered
+            .resolve_pointer(&JsonPointer::from_segments(["base", "x", "$value"]))
+            .unwrap();
+        let derived_x = lowered
+            .resolve_pointer(&JsonPointer::from_segments(["derived", "x", "$value"]))
+            .unwrap();
         assert_ne!(base_x, derived_x);
         // Aliases are absolute, so the inherited copy still points at `base.y`, as with a JSON Schema `$ref`.
         assert_eq!(refs.target(base_x), refs.target(derived_x));
@@ -634,7 +729,9 @@ mod tests {
     #[test]
     fn extends_can_create_a_reference_cycle_that_the_graph_finds() {
         // `derived.x` is inherited from `base.x`, which refers to the group that now contains it.
-        let (arena, mut lowered, mut diags) = lower_docs(&[r##"{"base": {"x": {"$ref": "#/derived"}}, "derived": {"$extends": "{base}"}}"##]);
+        let (arena, mut lowered, mut diags) = lower_docs(&[
+            r##"{"base": {"x": {"$ref": "#/derived"}}, "derived": {"$extends": "{base}"}}"##,
+        ]);
         expand_extends(&arena, &mut lowered, &mut diags);
         assert!(diags.diagnostics().is_empty());
         resolve_references(&arena, &lowered, &mut diags);

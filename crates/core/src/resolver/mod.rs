@@ -13,7 +13,7 @@ pub mod document;
 pub mod input;
 pub mod provider;
 
-pub use bundle::Bundle;
+pub use bundle::{Bundle, LayerVia};
 pub use document::{Modifier, OrderItem, ResolverDocument, Set, TokenSource};
 pub use input::{Input, Selection, all_inputs};
 pub use provider::{MemorySources, ProviderError, SourceProvider};

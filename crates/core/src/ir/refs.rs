@@ -17,7 +17,7 @@
 //! prop: a group, a token, a `$`-property, or something deep inside a value. File-qualified references are not
 //! resolved yet and are reported.
 
-use indexmap::IndexMap;
+use indexmap::{IndexMap, IndexSet};
 use petgraph::{
     algo::tarjan_scc,
     graph::{DiGraph, NodeIndex},
@@ -32,8 +32,10 @@ use crate::{
     },
     ir::{
         arena::Arena,
-        lower::{Lowered, PropId, PropKind, TokenBody, ValueData},
-        node::DtcgValueSyntax,
+        lower::{
+            Lowered, PropId, PropKind, TokenBody, ValueData, suggest_property, unknown_properties,
+        },
+        node::{DtcgValueSyntax, NodeId},
     },
 };
 
@@ -46,8 +48,10 @@ pub enum Edge {
 #[derive(Debug)]
 pub struct References {
     /// One node per prop, and `NodeIndex::new(i)` is `PropId(i)`.
+    /// The edges as the author wrote them, cycles included.
     pub graph: DiGraph<PropId, Edge>,
-    /// Every holder that resolved, mapped to its target.
+    /// Every holder that resolved, mapped to its target. A holder that is part of a cycle is left out, like an
+    /// unresolved one, so following targets always ends.
     pub targets: IndexMap<PropId, PropId>,
 }
 
@@ -111,7 +115,7 @@ pub fn resolve_references(
     for holder in collect_holders(arena, lowered, diags) {
         let span = arena.get(lowered.get(holder.at).origin).span.clone();
 
-        match find_target(lowered, &holder.reference) {
+        match find_target(arena, lowered, &holder.reference) {
             Ok(target) => {
                 graph.add_edge(node(holder.prop), node(target), Edge::Refers);
                 targets.insert(holder.prop, target);
@@ -128,7 +132,11 @@ pub fn resolve_references(
         }
     }
 
-    report_cycles(arena, lowered, &graph, diags);
+    let severed = report_cycles(arena, lowered, &graph, diags);
+    // A cycle was reported, so its holders count as broken from here on: later passes follow targets and
+    // would never finish on a loop. Holders that merely point into a cycle keep their target and end at one of
+    // these, which then reads as broken too.
+    targets.retain(|holder, _| !severed.contains(holder));
 
     References { graph, targets }
 }
@@ -140,7 +148,7 @@ struct Failure {
     help: Option<String>,
 }
 
-fn find_target(lowered: &Lowered, reference: &Reference) -> Result<PropId, Failure> {
+fn find_target(arena: &Arena, lowered: &Lowered, reference: &Reference) -> Result<PropId, Failure> {
     match reference {
         Reference::Alias(segments) => {
             let shown = format!("{{{}}}", segments.join("."));
@@ -159,7 +167,8 @@ fn find_target(lowered: &Lowered, reference: &Reference) -> Result<PropId, Failu
             // An alias to a group is a common mistake when the group has a `$root` token.
             let help = lowered
                 .member_path(&[segments.as_slice(), &["$root".to_string()]].concat())
-                .map(|_| format!("did you mean `{{{}.$root}}`?", segments.join(".")));
+                .map(|_| format!("did you mean `{{{}.$root}}`?", segments.join(".")))
+                .or_else(|| misspelled_token_help(arena, lowered.get(target).origin));
             Err(Failure {
                 code: DiagnosticCode::InvalidReferenceTarget,
                 message: format!("`{shown}` refers to a group, but an alias must refer to a token"),
@@ -179,17 +188,39 @@ fn find_target(lowered: &Lowered, reference: &Reference) -> Result<PropId, Failu
                     help: None,
                 });
             }
-            lowered.resolve_pointer(reference.fragment()).ok_or_else(|| Failure {
-                code: DiagnosticCode::UnresolvedReference,
-                message: format!("`#{}` does not point to anything", reference.fragment().to_pointer_string()),
-                label: "no such path in the merged tokens".into(),
-                help: None,
-            })
+            lowered
+                .resolve_pointer(reference.fragment())
+                .ok_or_else(|| Failure {
+                    code: DiagnosticCode::UnresolvedReference,
+                    message: format!(
+                        "`#{}` does not point to anything",
+                        reference.fragment().to_pointer_string()
+                    ),
+                    label: "no such path in the merged tokens".into(),
+                    help: None,
+                })
         }
     }
 }
 
-fn collect_holders(arena: &Arena, lowered: &Lowered, diags: &mut impl DiagnosticSink) -> Vec<Holder> {
+/// When a "group" has an unknown `$` property that looks like `$value` or `$ref`, it is most likely a token
+/// with a typo, so say so instead of leaving the user to guess why it is a group.
+fn misspelled_token_help(arena: &Arena, group: NodeId) -> Option<String> {
+    unknown_properties(arena, group)
+        .into_iter()
+        .find_map(|key| match suggest_property(key) {
+            Some(close @ ("$value" | "$ref")) => Some(format!(
+                "this is a group because it has no `$value` or `$ref`; `{key}` looks like a misspelling of `{close}`"
+            )),
+            _ => None,
+        })
+}
+
+fn collect_holders(
+    arena: &Arena,
+    lowered: &Lowered,
+    diags: &mut impl DiagnosticSink,
+) -> Vec<Holder> {
     let mut out = Vec::new();
 
     for i in 0..lowered.len() as u32 {
@@ -242,7 +273,9 @@ fn scan_value(
                     Diagnostic::new(DiagnosticCode::InvalidReference)
                         .with_message(format!("`{text}` is not a valid alias"))
                         .primary(raw.span.clone(), "expected `{group.token}`")
-                        .help("names are separated by `.` and cannot be empty or contain `{` or `}`"),
+                        .help(
+                            "names are separated by `.` and cannot be empty or contain `{` or `}`",
+                        ),
                 ),
             }
         }
@@ -302,12 +335,14 @@ fn scan_ref_object(
     }
 }
 
+/// Reports every cycle once and returns the holders that are part of one.
 fn report_cycles(
     arena: &Arena,
     lowered: &Lowered,
     graph: &DiGraph<PropId, Edge>,
     diags: &mut impl DiagnosticSink,
-) {
+) -> IndexSet<PropId> {
+    let mut severed = IndexSet::new();
     for component in tarjan_scc(graph) {
         // A single node is only a cycle if it points at itself.
         let cyclic = component.len() > 1 || graph.contains_edge(component[0], component[0]);
@@ -331,12 +366,17 @@ fn report_cycles(
         let Some((&first, rest)) = holders.split_first() else {
             continue;
         };
+        severed.extend(holders.iter().copied());
 
         let span = |id: PropId| arena.get(lowered.get(id).origin).span.clone();
         let mut diag = Diagnostic::new(DiagnosticCode::ReferenceCycle)
             .with_message(format!(
                 "circular reference: {}",
-                holders.iter().map(|h| lowered.path_of(*h)).collect::<Vec<_>>().join(", ")
+                holders
+                    .iter()
+                    .map(|h| lowered.path_of(*h))
+                    .collect::<Vec<_>>()
+                    .join(", ")
             ))
             .primary(span(first), "this reference leads back to itself");
         for holder in rest {
@@ -344,6 +384,7 @@ fn report_cycles(
         }
         diags.emit(diag);
     }
+    severed
 }
 
 #[cfg(test)]
@@ -360,7 +401,11 @@ mod tests {
     fn run(docs: &[&str]) -> Run {
         let (arena, lowered, mut diags) = lower_docs(docs);
         let refs = resolve_references(&arena, &lowered, &mut diags);
-        Run { lowered, refs, diags }
+        Run {
+            lowered,
+            refs,
+            diags,
+        }
     }
 
     fn codes(r: &Run) -> Vec<DiagnosticCode> {
@@ -368,37 +413,63 @@ mod tests {
     }
 
     fn id(r: &Run, path: &[&str]) -> PropId {
-        r.lowered.member(path).unwrap_or_else(|| panic!("no member {path:?}"))
+        r.lowered
+            .member(path)
+            .unwrap_or_else(|| panic!("no member {path:?}"))
     }
 
     /// The path of what the holder at `p` points to.
     fn target_path(r: &Run, holder: PropId) -> String {
-        r.lowered.path_of(r.refs.target(holder).expect("holder resolved"))
+        r.lowered
+            .path_of(r.refs.target(holder).expect("holder resolved"))
     }
 
     #[test]
     fn alias_value_resolves_to_the_token() {
         let r = run(&[r#"{"a": {"$value": "{b}"}, "b": {"$value": 1}}"#]);
 
-        let holder = r.lowered.resolve_pointer(&"/a/$value".parse_pointer()).unwrap();
+        let holder = r
+            .lowered
+            .resolve_pointer(&"/a/$value".parse_pointer())
+            .unwrap();
         assert_eq!(r.refs.target(holder), Some(id(&r, &["b"])));
         assert!(r.diags.diagnostics().is_empty());
     }
 
     #[test]
     fn alias_uses_dotted_paths_and_root() {
-        let r = run(&[r#"{"c": {"brand": {"$root": {"$value": 1}, "dark": {"$value": 2}},
-                         "x": {"$value": "{c.brand.$root}"}, "y": {"$value": "{c.brand.dark}"}}}"#]);
+        let r = run(&[
+            r#"{"c": {"brand": {"$root": {"$value": 1}, "dark": {"$value": 2}},
+                         "x": {"$value": "{c.brand.$root}"}, "y": {"$value": "{c.brand.dark}"}}}"#,
+        ]);
 
-        assert_eq!(target_path(&r, r.lowered.resolve_pointer(&"/c/x/$value".parse_pointer()).unwrap()), "#/c/brand/$root");
-        assert_eq!(target_path(&r, r.lowered.resolve_pointer(&"/c/y/$value".parse_pointer()).unwrap()), "#/c/brand/dark");
+        assert_eq!(
+            target_path(
+                &r,
+                r.lowered
+                    .resolve_pointer(&"/c/x/$value".parse_pointer())
+                    .unwrap()
+            ),
+            "#/c/brand/$root"
+        );
+        assert_eq!(
+            target_path(
+                &r,
+                r.lowered
+                    .resolve_pointer(&"/c/y/$value".parse_pointer())
+                    .unwrap()
+            ),
+            "#/c/brand/dark"
+        );
         assert!(r.diags.diagnostics().is_empty());
     }
 
     #[test]
     fn ref_token_resolves_to_any_prop() {
-        let r = run(&[r##"{"a": {"$ref": "#/b"}, "c": {"$ref": "#/b/$value/k/1"}, "g": {"t": {"$ref": "#/h"}}, "h": {"i": {"$value": 1}},
-                         "b": {"$value": {"k": [1, 2]}}}"##]);
+        let r = run(&[
+            r##"{"a": {"$ref": "#/b"}, "c": {"$ref": "#/b/$value/k/1"}, "g": {"t": {"$ref": "#/h"}}, "h": {"i": {"$value": 1}},
+                         "b": {"$value": {"k": [1, 2]}}}"##,
+        ]);
 
         assert_eq!(r.refs.target(id(&r, &["a"])), Some(id(&r, &["b"])));
         assert_eq!(target_path(&r, id(&r, &["c"])), "#/b/$value/k/1");
@@ -415,7 +486,9 @@ mod tests {
 
     #[test]
     fn holders_inside_composite_values() {
-        let r = run(&[r##"{"x": {"$value": 1}, "s": {"$value": {"color": "{x}", "list": ["{x}", 2, {"$ref": "#/x/$value"}]}}}"##]);
+        let r = run(&[
+            r##"{"x": {"$value": 1}, "s": {"$value": {"color": "{x}", "list": ["{x}", 2, {"$ref": "#/x/$value"}]}}}"##,
+        ]);
 
         assert_eq!(r.refs.targets.len(), 3);
         assert!(r.diags.diagnostics().is_empty());
@@ -423,8 +496,10 @@ mod tests {
 
     #[test]
     fn strings_outside_a_token_value_are_never_aliases() {
-        let r = run(&[r#"{"g": {"$description": "{nope}", "$extensions": {"x": "{nope}"},
-                         "t": {"$description": "{nope}", "$value": "plain {text} here"}}}"#]);
+        let r = run(&[
+            r#"{"g": {"$description": "{nope}", "$extensions": {"x": "{nope}"},
+                         "t": {"$description": "{nope}", "$value": "plain {text} here"}}}"#,
+        ]);
 
         assert!(r.refs.targets.is_empty());
         assert!(r.diags.diagnostics().is_empty());
@@ -432,7 +507,9 @@ mod tests {
 
     #[test]
     fn unresolved_alias_and_ref_are_reported() {
-        let r = run(&[r##"{"a": {"$value": "{missing.token}"}, "b": {"$ref": "#/missing"}, "c": {"$ref": "#/a/$value/x"}}"##]);
+        let r = run(&[
+            r##"{"a": {"$value": "{missing.token}"}, "b": {"$ref": "#/missing"}, "c": {"$ref": "#/a/$value/x"}}"##,
+        ]);
 
         assert_eq!(codes(&r), [DiagnosticCode::UnresolvedReference; 3]);
         assert!(r.refs.targets.is_empty());
@@ -440,25 +517,54 @@ mod tests {
 
     #[test]
     fn alias_to_a_group_is_rejected_with_a_root_hint() {
-        let r = run(&[r#"{"g": {"$root": {"$value": 1}}, "h": {"x": {"$value": 1}}, "a": {"$value": "{g}"}, "b": {"$value": "{h}"}}"#]);
+        let r = run(&[
+            r#"{"g": {"$root": {"$value": 1}}, "h": {"x": {"$value": 1}}, "a": {"$value": "{g}"}, "b": {"$value": "{h}"}}"#,
+        ]);
 
         assert_eq!(codes(&r), [DiagnosticCode::InvalidReferenceTarget; 2]);
-        assert!(r.diags.diagnostics()[0].help.as_deref().unwrap().contains("{g.$root}"));
+        assert!(
+            r.diags.diagnostics()[0]
+                .help
+                .as_deref()
+                .unwrap()
+                .contains("{g.$root}")
+        );
         assert!(r.diags.diagnostics()[1].help.is_none());
+    }
+
+    #[test]
+    fn alias_to_a_token_with_a_misspelled_value_explains_why_it_is_a_group() {
+        let r = run(&[r#"{"a": {"$valeu": 1}, "b": {"$value": "{a}"}}"#]);
+
+        assert_eq!(
+            codes(&r),
+            [
+                DiagnosticCode::UnknownProperty,
+                DiagnosticCode::InvalidReferenceTarget
+            ]
+        );
+        let help = r.diags.diagnostics()[1].help.as_deref().unwrap();
+        assert!(help.contains("`$valeu`") && help.contains("`$value`"));
     }
 
     #[test]
     fn malformed_aliases_are_reported() {
         for bad in ["{a..b}", "{}", "{a{b}", "{.a}"] {
             let r = run(&[&format!(r#"{{"a": {{"$value": "{bad}"}}}}"#)]);
-            assert_eq!(codes(&r), [DiagnosticCode::InvalidReference], "alias: {bad}");
+            assert_eq!(
+                codes(&r),
+                [DiagnosticCode::InvalidReference],
+                "alias: {bad}"
+            );
         }
     }
 
     #[test]
     fn bad_and_unsupported_refs_in_values_are_reported() {
-        let r = run(&[r#"{"a": {"$value": {"$ref": 5}}, "b": {"$value": {"$ref": "C:\\x\\y.json#/a"}},
-                         "c": {"$value": {"$ref": "other.json#/a"}}, "d": {"$ref": "other.json#/a"}}"#]);
+        let r = run(&[
+            r#"{"a": {"$value": {"$ref": 5}}, "b": {"$value": {"$ref": "C:\\x\\y.json#/a"}},
+                         "c": {"$value": {"$ref": "other.json#/a"}}, "d": {"$ref": "other.json#/a"}}"#,
+        ]);
 
         assert_eq!(
             codes(&r),
@@ -487,7 +593,8 @@ mod tests {
 
     #[test]
     fn alias_cycle_is_reported_once_with_every_member() {
-        let r = run(&[r#"{"a": {"$value": "{b}"}, "b": {"$value": "{c}"}, "c": {"$value": "{a}"}}"#]);
+        let r =
+            run(&[r#"{"a": {"$value": "{b}"}, "b": {"$value": "{c}"}, "c": {"$value": "{a}"}}"#]);
 
         assert_eq!(codes(&r), [DiagnosticCode::ReferenceCycle]);
         let d = &r.diags.diagnostics()[0];
@@ -524,7 +631,9 @@ mod tests {
 
     #[test]
     fn two_independent_cycles_are_reported_separately() {
-        let r = run(&[r#"{"a": {"$value": "{b}"}, "b": {"$value": "{a}"}, "c": {"$value": "{d}"}, "d": {"$value": "{c}"}}"#]);
+        let r = run(&[
+            r#"{"a": {"$value": "{b}"}, "b": {"$value": "{a}"}, "c": {"$value": "{d}"}, "d": {"$value": "{c}"}}"#,
+        ]);
         assert_eq!(codes(&r), [DiagnosticCode::ReferenceCycle; 2]);
     }
 
@@ -543,8 +652,18 @@ mod tests {
         let r = run(&[r#"{"a": {"$value": "{b}"}, "b": {"$value": 1}}"#]);
 
         assert_eq!(r.refs.graph.node_count(), r.lowered.len());
-        let refers = r.refs.graph.edge_weights().filter(|e| **e == Edge::Refers).count();
-        let contains = r.refs.graph.edge_weights().filter(|e| **e == Edge::Contains).count();
+        let refers = r
+            .refs
+            .graph
+            .edge_weights()
+            .filter(|e| **e == Edge::Refers)
+            .count();
+        let contains = r
+            .refs
+            .graph
+            .edge_weights()
+            .filter(|e| **e == Edge::Contains)
+            .count();
         assert_eq!(refers, 1);
         // root->a, root->b, a->$value, b->$value
         assert_eq!(contains, 4);

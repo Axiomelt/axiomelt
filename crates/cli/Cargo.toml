@@ -4,13 +4,17 @@ description = "Command-line interface for Token Foundry"
 version = "0.1.0"
 authors.workspace = true
 edition.workspace = true
+default-run = "tokenfoundry-cli"
 
 [dependencies]
 clap = { workspace = true }
 figment = { workspace = true }
-miette = { workspace = true }
-tokenfoundry-core = { path = "../core" }
+miette = { workspace = true, features = ["fancy"] }
+schemars = "1"
+tokenfoundry-core = { path = "../core", features = ["serde"] }
+serde_json = { workspace = true }
 toml = "1.1.2"
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true, features = ["env-filter"] }
 serde = { workspace = true, features = ["derive"] }
+chrono = "0.4.45"

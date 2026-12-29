@@ -103,7 +103,11 @@ fn resolve_raw(arena: &Arena, mut node: NodeId, segments: &[String]) -> Option<N
     for segment in segments {
         node = match &arena.get(node).value {
             DtcgValueSyntax::Object(members) => {
-                members.iter().rev().find(|m| m.key.value == *segment)?.value
+                members
+                    .iter()
+                    .rev()
+                    .find(|m| m.key.value == *segment)?
+                    .value
             }
             DtcgValueSyntax::Array(items) => {
                 // RFC 6901: no sign and no leading zeros, so `01` and `+1` are not indexes.
@@ -724,13 +728,20 @@ mod tests {
         f.layer(r#"{"c": {"p": {"$value": {"components": [7, 8]}}}}"#);
 
         let root = &f.merged.root;
-        let node = root.resolve(&f.arena, &ptr(&["c", "p", "$value", "components", "1"])).unwrap();
-        assert!(matches!(&f.arena.get(node).value, DtcgValueSyntax::Number(n) if n.as_u64() == Some(8)));
+        let node = root
+            .resolve(&f.arena, &ptr(&["c", "p", "$value", "components", "1"]))
+            .unwrap();
+        assert!(
+            matches!(&f.arena.get(node).value, DtcgValueSyntax::Number(n) if n.as_u64() == Some(8))
+        );
 
         // Group props resolve too, and the first layer's array is unreachable (index 2 only existed there).
         let ty = root.resolve(&f.arena, &ptr(&["c", "$type"])).unwrap();
         assert!(matches!(&f.arena.get(ty).value, DtcgValueSyntax::String(s) if s == "color"));
-        assert!(root.resolve(&f.arena, &ptr(&["c", "p", "$value", "components", "2"])).is_none());
+        assert!(
+            root.resolve(&f.arena, &ptr(&["c", "p", "$value", "components", "2"]))
+                .is_none()
+        );
     }
 
     #[test]
@@ -744,8 +755,14 @@ mod tests {
         assert!(root.resolve(&f.arena, &ptr(&["g"])).is_none());
         assert!(root.resolve(&f.arena, &ptr(&[])).is_none());
         // Missing keys, non-indexes, leading zeros, and walking into a primitive.
-        for bad in [["g", "x"].as_slice(), &["g", "t", "$value", "-"], &["g", "t", "$value", "01"],
-            &["g", "t", "$value", "+1"], &["g", "t", "$value", "5"], &["g", "t", "$value", "0", "z"]] {
+        for bad in [
+            ["g", "x"].as_slice(),
+            &["g", "t", "$value", "-"],
+            &["g", "t", "$value", "01"],
+            &["g", "t", "$value", "+1"],
+            &["g", "t", "$value", "5"],
+            &["g", "t", "$value", "0", "z"],
+        ] {
             assert!(root.resolve(&f.arena, &ptr(bad)).is_none(), "path: {bad:?}");
         }
     }
@@ -756,6 +773,8 @@ mod tests {
         f.layer(r#"{"a/b": {"$value": {"k": 1, "k": 2}}}"#);
         let p = JsonPointer::parse_pointer("/a~1b/$value/k").unwrap();
         let node = f.merged.root.resolve(&f.arena, &p).unwrap();
-        assert!(matches!(&f.arena.get(node).value, DtcgValueSyntax::Number(n) if n.as_u64() == Some(2)));
+        assert!(
+            matches!(&f.arena.get(node).value, DtcgValueSyntax::Number(n) if n.as_u64() == Some(2))
+        );
     }
 }

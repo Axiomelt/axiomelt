@@ -1,0 +1,29 @@
+{
+  "features": {
+    "ghcr.io/devcontainer-community/devcontainer-features/astral.sh-uv:1": {
+      "version": "1.0.6",
+      "resolved": "ghcr.io/devcontainer-community/devcontainer-features/astral.sh-uv@sha256:36f95b90080248a05aba7b1b3cecf8018bb6d7222f6274f03f050b502abd4fe7",
+      "integrity": "sha256:36f95b90080248a05aba7b1b3cecf8018bb6d7222f6274f03f050b502abd4fe7"
+    },
+    "ghcr.io/devcontainers/features/python:1": {
+      "version": "1.8.0",
+      "resolved": "ghcr.io/devcontainers/features/python@sha256:fbcad6955caeecc5ad3f7886baf652e25cba5225a6c4c2287c536de2e5607511",
+      "integrity": "sha256:fbcad6955caeecc5ad3f7886baf652e25cba5225a6c4c2287c536de2e5607511"
+    },
+    "ghcr.io/devcontainers/features/rust:1": {
+      "version": "1.6.0",
+      "resolved": "ghcr.io/devcontainers/features/rust@sha256:846c949f52c9dea98d4f90a11957cbf152fb3f6e8a70ddd7cb83014a7d1d0c98",
+      "integrity": "sha256:846c949f52c9dea98d4f90a11957cbf152fb3f6e8a70ddd7cb83014a7d1d0c98"
+    },
+    "ghcr.io/lee-orr/rusty-dev-containers/rust_windows_msvc:0": {
+      "version": "0.1.8",
+      "resolved": "ghcr.io/lee-orr/rusty-dev-containers/rust_windows_msvc@sha256:9fd822d511b92d6765c1b61981296e34b20f4f73f631bf18ce17add5cb2806e5",
+      "integrity": "sha256:9fd822d511b92d6765c1b61981296e34b20f4f73f631bf18ce17add5cb2806e5"
+    },
+    "ghcr.io/lee-orr/rusty-dev-containers/wasm32-unknown-unknown:0": {
+      "version": "0.1.8",
+      "resolved": "ghcr.io/lee-orr/rusty-dev-containers/wasm32-unknown-unknown@sha256:d208900ee31b9b9d82c41b63d42c7df15c358c57565ded07b4dd0524d65bbfc2",
+      "integrity": "sha256:d208900ee31b9b9d82c41b63d42c7df15c358c57565ded07b4dd0524d65bbfc2"
+    }
+  }
+}

@@ -20,6 +20,15 @@ pub struct Input {
 /// An input after validation: every modifier of the document mapped to a context that exists, in canonical case.
 pub type Selection = IndexMap<String, String>;
 
+/// `Input` equality ignores the order modifiers were added in, so the hash must too.
+impl std::hash::Hash for Input {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        let mut pairs: Vec<_> = self.values.iter().collect();
+        pairs.sort_unstable();
+        pairs.hash(state);
+    }
+}
+
 impl Input {
     pub fn new() -> Self {
         Self::default()
@@ -33,36 +42,27 @@ impl Input {
     pub fn iter(&self) -> impl Iterator<Item = (&str, &str)> {
         self.values.iter().map(|(k, v)| (k.as_str(), v.as_str()))
     }
+}
 
-    /// Reads a JSON object of strings, the form hosts receive from a CLI flag or a JS call. Non-string values are
-    /// reported, since contexts are always strings.
-    pub fn from_json(value: &serde_json::Value, diags: &mut DiagnosticStore) -> Option<Self> {
-        let Some(object) = value.as_object() else {
-            diags.emit(
-                Diagnostic::new(DiagnosticCode::InvalidResolverInput)
-                    .with_message("an input must be an object of modifier names to context names"),
-            );
-            return None;
-        };
-        let mut input = Self::new();
-        let mut ok = true;
-        for (k, v) in object {
-            match v.as_str() {
-                Some(s) => {
-                    input.values.insert(k.clone(), s.to_string());
-                }
-                None => {
-                    ok = false;
-                    diags.emit(
-                        Diagnostic::new(DiagnosticCode::InvalidResolverInput)
-                            .with_message(format!("the value for modifier `{k}` must be a string")),
-                    );
-                }
-            }
+impl<K: Into<String>, V: Into<String>> FromIterator<(K, V)> for Input {
+    /// Builds an input from pairs, such as a map from a host. A repeated modifier keeps its last context.
+    fn from_iter<I: IntoIterator<Item = (K, V)>>(iter: I) -> Self {
+        Self {
+            values: iter
+                .into_iter()
+                .map(|(k, v)| (k.into(), v.into()))
+                .collect(),
         }
-        ok.then_some(input)
     }
+}
 
+impl From<IndexMap<String, String>> for Input {
+    fn from(values: IndexMap<String, String>) -> Self {
+        Self { values }
+    }
+}
+
+impl Input {
     /// Checks the input against the document and fills in defaults.
     pub fn select(&self, doc: &ResolverDocument, diags: &mut DiagnosticStore) -> Option<Selection> {
         let mut chosen: IndexMap<String, String> = IndexMap::new();
@@ -168,6 +168,41 @@ pub fn all_inputs(doc: &ResolverDocument) -> Vec<Input> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn equal_inputs_hash_equal_whatever_the_insertion_order() {
+        use std::hash::{BuildHasher, RandomState};
+
+        let a = Input::new()
+            .with("theme", "dark")
+            .with("density", "compact");
+        let b = Input::new()
+            .with("density", "compact")
+            .with("theme", "dark");
+        let state = RandomState::new();
+
+        assert_eq!(a, b);
+        assert_eq!(state.hash_one(&a), state.hash_one(&b));
+    }
+
+    #[test]
+    fn an_input_can_be_built_from_pairs_or_a_map() {
+        let from_pairs: Input = [("theme", "dark"), ("density", "compact")]
+            .into_iter()
+            .collect();
+        let expected = Input::new()
+            .with("theme", "dark")
+            .with("density", "compact");
+        assert_eq!(from_pairs, expected);
+
+        let map: IndexMap<String, String> = [("theme".to_string(), "dark".to_string())].into();
+        assert_eq!(Input::from(map), Input::new().with("theme", "dark"));
+
+        let repeated: Input = [("theme", "light"), ("theme", "dark")]
+            .into_iter()
+            .collect();
+        assert_eq!(repeated, Input::new().with("theme", "dark"));
+    }
     use crate::{resolver::document, source::SourceIdGenerator};
 
     fn doc() -> ResolverDocument {
@@ -227,16 +262,6 @@ mod tests {
     fn matching_is_case_insensitive_when_unambiguous() {
         let s = select(Input::new().with("SIZE", "LG")).0.unwrap();
         assert_eq!(s["size"], "lg");
-    }
-
-    #[test]
-    fn from_json_requires_string_values() {
-        let mut d = DiagnosticStore::new();
-        let i = Input::from_json(&serde_json::json!({"size": "lg"}), &mut d).unwrap();
-        assert_eq!(i.iter().collect::<Vec<_>>(), [("size", "lg")]);
-        assert!(Input::from_json(&serde_json::json!({"size": 1}), &mut d).is_none());
-        assert!(Input::from_json(&serde_json::json!([1]), &mut d).is_none());
-        assert_eq!(d.error_count(), 2);
     }
 
     #[test]

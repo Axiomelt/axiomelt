@@ -4,11 +4,14 @@
 //! for parsing, transforming, and generating tokens in different formats, while the CLI will provide a command-line interface
 //! for users to interact with the core functionality.
 
+pub mod analysis;
 pub mod ast;
+pub mod compilation;
 pub mod compiler;
 pub mod diagnostics;
 pub(crate) mod errors;
 pub(crate) mod ir;
+pub mod model;
 pub mod resolver;
 pub mod source;
 pub(crate) mod utils;

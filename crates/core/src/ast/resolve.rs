@@ -8,8 +8,12 @@
 //! Building already checked that each reference ends at a valid value of the token's type, so a failure here only
 //! means the token (or something it points at) was invalid, and that token is left out.
 
+use std::hash::{Hash, Hasher};
+
 use indexmap::IndexMap;
-use serde::Serialize;
+use ordered_float::OrderedFloat;
+
+use super::links::{self, ValueLink};
 
 use crate::{
     ast::{
@@ -37,14 +41,19 @@ use crate::{
     ir::{node::DtcgValueSyntax, pipeline::Analyzed},
 };
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct ResolvedDimension {
     pub value: f64,
     pub unit: DimensionUnit,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize),
+    serde(rename_all = "camelCase")
+)]
 pub struct ResolvedColor {
     pub color_space: ColorSpace,
     /// `None` is the `"none"` keyword, a missing component, which is not the same as 0.
@@ -54,21 +63,28 @@ pub struct ResolvedColor {
     pub hex: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct ResolvedNumber(pub f64);
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct ResolvedDuration {
     pub value: f64,
     pub unit: DurationUnit,
 }
 
 /// `[P1x, P1y, P2x, P2y]`.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct ResolvedCubicBezier(pub [f64; 4]);
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize),
+    serde(rename_all = "camelCase")
+)]
 pub struct ResolvedShadowLayer {
     pub color: ResolvedColor,
     pub offset_x: ResolvedDimension,
@@ -80,50 +96,63 @@ pub struct ResolvedShadowLayer {
 }
 
 /// A shadow is always a list. A shadow that refers to other shadows has them flattened in, in order.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct ResolvedShadow {
     pub layers: Vec<ResolvedShadowLayer>,
 }
 
 /// Font names from most to least preferred. A lone name is a list of one.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct ResolvedFontFamily(pub Vec<String>);
 
 /// The weight as a number from 1 to 1000. A weight name has already become its number.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct ResolvedFontWeight(pub f64);
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize),
+    serde(rename_all = "camelCase")
+)]
 pub struct ResolvedDashedStroke {
     pub dash_array: Vec<ResolvedDimension>,
     pub line_cap: LineCap,
 }
 
-/// A style name serializes as that string and a dashed stroke as an object, like the DTCG value.
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[serde(untagged)]
+/// Either a style name or a dashed stroke, like the DTCG value.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize), serde(untagged))]
 pub enum ResolvedStrokeStyle {
     Keyword(StrokeKeyword),
     Dashed(ResolvedDashedStroke),
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct ResolvedBorder {
     pub color: ResolvedColor,
     pub width: ResolvedDimension,
     pub style: ResolvedStrokeStyle,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize),
+    serde(rename_all = "camelCase")
+)]
 pub struct ResolvedTransition {
     pub duration: ResolvedDuration,
     pub delay: ResolvedDuration,
     pub timing_function: ResolvedCubicBezier,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct ResolvedGradientStop {
     pub color: ResolvedColor,
     /// In `[0, 1]`. An alias to a number outside that range is clamped.
@@ -131,13 +160,18 @@ pub struct ResolvedGradientStop {
 }
 
 /// A gradient that refers to other gradients has their stops spliced in, in order.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct ResolvedGradient {
     pub stops: Vec<ResolvedGradientStop>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize),
+    serde(rename_all = "camelCase")
+)]
 pub struct ResolvedTypography {
     pub font_family: ResolvedFontFamily,
     pub font_size: ResolvedDimension,
@@ -147,9 +181,79 @@ pub struct ResolvedTypography {
     pub line_height: ResolvedNumber,
 }
 
+/// Equality on resolved values is value equality: two values are equal when every field is, and `0.0` equals
+/// `-0.0`. The compiler rejects non-finite numbers, so no value holds a NaN and `Eq` is sound. `Hash` agrees with
+/// `==`, so a resolved value can key a map to group tokens that resolve to the same thing.
+fn hash_f64<H: Hasher>(value: f64, state: &mut H) {
+    OrderedFloat(value).hash(state);
+}
+
+impl Eq for ResolvedDimension {}
+impl Hash for ResolvedDimension {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        hash_f64(self.value, state);
+        self.unit.hash(state);
+    }
+}
+
+impl Eq for ResolvedColor {}
+impl Hash for ResolvedColor {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.color_space.hash(state);
+        for component in self.components {
+            component.map(OrderedFloat).hash(state);
+        }
+        hash_f64(self.alpha, state);
+        self.hex.hash(state);
+    }
+}
+
+impl Eq for ResolvedNumber {}
+impl Hash for ResolvedNumber {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        hash_f64(self.0, state);
+    }
+}
+
+impl Eq for ResolvedDuration {}
+impl Hash for ResolvedDuration {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        hash_f64(self.value, state);
+        self.unit.hash(state);
+    }
+}
+
+impl Eq for ResolvedCubicBezier {}
+impl Hash for ResolvedCubicBezier {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        for point in self.0 {
+            hash_f64(point, state);
+        }
+    }
+}
+
+impl Eq for ResolvedFontWeight {}
+impl Hash for ResolvedFontWeight {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        hash_f64(self.0, state);
+    }
+}
+
+impl Eq for ResolvedGradientStop {}
+impl Hash for ResolvedGradientStop {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.color.hash(state);
+        hash_f64(self.position, state);
+    }
+}
+
 /// The fully resolved `$value` of a token, one variant per DTCG type.
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[serde(tag = "type", content = "value", rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize),
+    serde(tag = "type", content = "value", rename_all = "camelCase")
+)]
 pub enum ResolvedValue {
     Color(ResolvedColor),
     Dimension(ResolvedDimension),
@@ -166,10 +270,8 @@ pub enum ResolvedValue {
     Typography(ResolvedTypography),
 }
 
-/// One token as a plugin sees it. The serialized form is the contract with the Node and WASM bindings, so field
-/// names are camelCase and values are tagged by type.
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
+/// One token with every alias followed, as a backend or binding sees it.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ResolvedToken {
     /// Member names from the root, like `["color", "brand", "$root"]`.
     pub path: Vec<String>,
@@ -178,47 +280,50 @@ pub struct ResolvedToken {
     /// The path of the token this one is an alias of, so a backend can emit `var(--x)` instead of the literal.
     /// Only a token-level `{alias}` is recorded here, not aliases inside composite members.
     pub alias_of: Option<Vec<String>>,
+    /// References found inside a composite `$value`, so a backend can keep `var(--x)` for one member while the
+    /// rest is literal. Members are located in the authored `$value`.
+    pub links: Vec<ValueLink>,
     pub description: Option<String>,
     /// `Some(None)` is `"$deprecated": true`, and `Some(Some(message))` carries the reason.
-    #[serde(serialize_with = "serialize_deprecated")]
     pub deprecated: Option<Option<String>>,
 }
 
-/// `false` or a missing `$deprecated` is `null`, `true` is `true`, and a message is the string.
-fn serialize_deprecated<S: serde::Serializer>(
-    value: &Option<Option<String>>,
-    s: S,
-) -> Result<S::Ok, S::Error> {
-    match value {
-        None => s.serialize_none(),
-        Some(None) => s.serialize_bool(true),
-        Some(Some(message)) => s.serialize_str(message),
-    }
-}
-
-/// Resolved values by token id. Groups and invalid tokens have no entry. It serializes as an array of tokens in
-/// declaration order, which is deterministic.
-#[derive(Debug, Default)]
+/// Resolved values by token id. Groups and invalid tokens have no entry. Iteration is in declaration order, which is deterministic.
+#[derive(Debug, Default, Clone)]
 pub struct ResolvedTokens {
     pub tokens: IndexMap<TokenId, ResolvedToken>,
     /// Where each token and group sits, so aliases found deep inside a composite can still be named.
     paths: IndexMap<TokenId, Vec<String>>,
 }
 
-impl Serialize for ResolvedTokens {
-    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        s.collect_seq(self.tokens.values())
-    }
-}
-
 impl ResolvedTokens {
     pub fn get(&self, id: TokenId) -> Option<&ResolvedToken> {
         self.tokens.get(&id)
     }
+
+    /// Finds a token by its path, like `["color", "brand"]`.
+    pub fn find(&self, path: &[&str]) -> Option<&ResolvedToken> {
+        self.tokens
+            .values()
+            .find(|t| t.path.iter().map(String::as_str).eq(path.iter().copied()))
+    }
+
+    /// Tokens in declaration order.
+    pub fn iter(&self) -> impl Iterator<Item = &ResolvedToken> {
+        self.tokens.values()
+    }
+
+    pub fn len(&self) -> usize {
+        self.tokens.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.tokens.is_empty()
+    }
 }
 
 /// The path of every token and group, found by walking the groups once from the root.
-fn paths(arena: &TokenArena) -> IndexMap<TokenId, Vec<String>> {
+pub(crate) fn paths(arena: &TokenArena) -> IndexMap<TokenId, Vec<String>> {
     fn walk(
         arena: &TokenArena,
         id: TokenId,
@@ -288,6 +393,7 @@ fn resolve_token(
                 RefAliasOrValue::Alias(target) => out.paths.get(target).cloned(),
                 _ => None,
             },
+            links: links::collect(arena, a, token.value.id),
             description: token.common.description.as_ref().map(|d| d.value.clone()),
             deprecated: match token.common.deprecation.as_ref().map(|d| &d.value) {
                 Some(Deprecation::Boolean(true)) => Some(None),
@@ -1086,7 +1192,7 @@ mod tests {
     }
 
     #[test]
-    fn serialized_form_is_the_plugin_contract() {
+    fn a_resolved_token_carries_path_alias_and_metadata() {
         let c = compiled(
             r##"{
             "space": {
@@ -1098,40 +1204,48 @@ mod tests {
             "fast": {"$type": "duration", "$value": {"value": 100, "unit": "ms"}}
         }"##,
         );
-        let json = serde_json::to_value(c.resolved()).unwrap();
+        let r = c.resolved();
+        let path = |p: &[&str]| p.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+
+        let sm = r.find(&["space", "sm"]).unwrap();
+        assert_eq!(sm.path, path(&["space", "sm"]));
+        assert_eq!(sm.token_type, TokenType::Dimension);
+        assert_eq!(sm.value, ResolvedValue::Dimension(px(4.0)));
+        assert_eq!(sm.alias_of, None);
+        assert_eq!(sm.description.as_deref(), Some("small"));
+        assert_eq!(sm.deprecated, Some(Some("use md".to_string())));
+
+        let alias = r.find(&["space", "alias"]).unwrap();
+        assert_eq!(alias.value, ResolvedValue::Dimension(px(4.0)));
+        assert_eq!(alias.alias_of, Some(path(&["space", "sm"])));
+        assert_eq!(alias.deprecated, Some(None));
+
+        let brand = r.find(&["brand"]).unwrap();
         assert_eq!(
-            json,
-            serde_json::json!([
-                {
-                    "path": ["space", "sm"], "tokenType": "dimension",
-                    "value": {"type": "dimension", "value": {"value": 4.0, "unit": "px"}},
-                    "aliasOf": null, "description": "small", "deprecated": "use md"
-                },
-                {
-                    "path": ["space", "alias"], "tokenType": "dimension",
-                    "value": {"type": "dimension", "value": {"value": 4.0, "unit": "px"}},
-                    "aliasOf": ["space", "sm"], "description": null, "deprecated": true
-                },
-                {
-                    "path": ["brand"], "tokenType": "color",
-                    "value": {"type": "color", "value": {
-                        "colorSpace": "display-p3", "components": [1.0, null, 0.5], "alpha": 1.0, "hex": null
-                    }},
-                    "aliasOf": null, "description": null, "deprecated": null
-                },
-                {
-                    "path": ["fast"], "tokenType": "duration",
-                    "value": {"type": "duration", "value": {"value": 100.0, "unit": "ms"}},
-                    "aliasOf": null, "description": null, "deprecated": null
-                }
-            ])
+            brand.value,
+            ResolvedValue::Color(ResolvedColor {
+                color_space: ColorSpace::DisplayP3,
+                components: [Some(1.0), None, Some(0.5)],
+                alpha: 1.0,
+                hex: None,
+            })
         );
+        assert_eq!(brand.deprecated, None);
+
+        assert_eq!(
+            r.find(&["fast"]).unwrap().value,
+            ResolvedValue::Duration(ResolvedDuration {
+                value: 100.0,
+                unit: DurationUnit::Ms
+            })
+        );
+        assert_eq!(r.iter().count(), 4);
     }
 
-    fn json_of(c: &Compiled, path: &[&str]) -> serde_json::Value {
+    fn value_of(c: &Compiled, path: &[&str]) -> ResolvedValue {
         let r = c.resolved();
         let id = c.arena.find(path).expect("exists");
-        serde_json::to_value(&r.get(id).expect("resolved").value).unwrap()
+        r.get(id).expect("resolved").value.clone()
     }
 
     #[test]
@@ -1148,20 +1262,25 @@ mod tests {
             "numeric": {"$type": "fontWeight", "$value": 350}
         }"##,
         );
-        let fam = |p: &str| json_of(&c, &[p]);
-        let both = serde_json::json!({"type": "fontFamily", "value": ["Inter", "sans-serif"]});
-        assert_eq!(fam("family"), both);
-        assert_eq!(fam("alias"), both);
-        assert_eq!(fam("tok"), both);
-        assert_eq!(fam("name")["value"], serde_json::json!(["Inter", "serif"]));
-        assert_eq!(fam("single")["value"], serde_json::json!(["Georgia"]));
-        assert_eq!(fam("weight")["value"], 600.0);
-        assert_eq!(fam("weightAlias")["value"], 600.0);
-        assert_eq!(fam("numeric")["value"], 350.0);
+        let fam = |names: &[&str]| {
+            ResolvedValue::FontFamily(ResolvedFontFamily(
+                names.iter().map(|n| n.to_string()).collect(),
+            ))
+        };
+        let both = fam(&["Inter", "sans-serif"]);
+        assert_eq!(value_of(&c, &["family"]), both);
+        assert_eq!(value_of(&c, &["alias"]), both);
+        assert_eq!(value_of(&c, &["tok"]), both);
+        assert_eq!(value_of(&c, &["name"]), fam(&["Inter", "serif"]));
+        assert_eq!(value_of(&c, &["single"]), fam(&["Georgia"]));
+        let weight = |n| ResolvedValue::FontWeight(ResolvedFontWeight(n));
+        assert_eq!(value_of(&c, &["weight"]), weight(600.0));
+        assert_eq!(value_of(&c, &["weightAlias"]), weight(600.0));
+        assert_eq!(value_of(&c, &["numeric"]), weight(350.0));
     }
 
     #[test]
-    fn stroke_styles_serialize_like_the_dtcg_value() {
+    fn stroke_styles_resolve_keywords_and_dashed_strokes() {
         let c = compiled(
             r##"{
             "gap": {"$type": "dimension", "$value": {"value": 3, "unit": "px"}},
@@ -1177,16 +1296,17 @@ mod tests {
             }}
         }"##,
         );
-        assert_eq!(json_of(&c, &["kw"])["value"], "dotted");
-        assert_eq!(json_of(&c, &["kwAlias"])["value"], "dotted");
-        let expected = serde_json::json!({
-            "dashArray": [
-                {"value": 4.0, "unit": "px"}, {"value": 3.0, "unit": "px"}, {"value": 3.0, "unit": "px"}
-            ],
-            "lineCap": "round"
-        });
-        assert_eq!(json_of(&c, &["dashed"])["value"], expected);
-        assert_eq!(json_of(&c, &["whole"])["value"], expected);
+        let dotted =
+            ResolvedValue::StrokeStyle(ResolvedStrokeStyle::Keyword(StrokeKeyword::Dotted));
+        assert_eq!(value_of(&c, &["kw"]), dotted);
+        assert_eq!(value_of(&c, &["kwAlias"]), dotted);
+        let expected =
+            ResolvedValue::StrokeStyle(ResolvedStrokeStyle::Dashed(ResolvedDashedStroke {
+                dash_array: vec![px(4.0), px(3.0), px(3.0)],
+                line_cap: LineCap::Round,
+            }));
+        assert_eq!(value_of(&c, &["dashed"]), expected);
+        assert_eq!(value_of(&c, &["whole"]), expected);
     }
 
     #[test]
@@ -1214,32 +1334,37 @@ mod tests {
         ));
 
         assert_eq!(
-            json_of(&c, &["border"])["value"],
-            serde_json::json!({
-                "color": {"colorSpace": "srgb", "components": [1.0, 0.0, 0.0], "alpha": 1.0, "hex": null},
-                "width": {"value": 2.0, "unit": "px"},
-                "style": "dashed"
+            value_of(&c, &["border"]),
+            ResolvedValue::Border(ResolvedBorder {
+                color: red(),
+                width: px(2.0),
+                style: ResolvedStrokeStyle::Keyword(StrokeKeyword::Dashed),
             })
         );
         assert_eq!(
-            json_of(&c, &["transition"])["value"],
-            serde_json::json!({
-                "duration": {"value": 100.0, "unit": "ms"},
-                "delay": {"value": 0.0, "unit": "s"},
-                "timingFunction": [0.25, 0.1, 0.25, 1.0]
+            value_of(&c, &["transition"]),
+            ResolvedValue::Transition(ResolvedTransition {
+                duration: ResolvedDuration {
+                    value: 100.0,
+                    unit: DurationUnit::Ms
+                },
+                delay: ResolvedDuration {
+                    value: 0.0,
+                    unit: DurationUnit::S
+                },
+                timing_function: ResolvedCubicBezier([0.25, 0.1, 0.25, 1.0]),
             })
         );
         assert_eq!(
-            json_of(&c, &["type"])["value"],
-            serde_json::json!({
-                "fontFamily": ["Inter"],
-                "fontSize": {"value": 2.0, "unit": "px"},
-                "fontWeight": 700.0,
-                "letterSpacing": {"value": 0.0, "unit": "px"},
-                "lineHeight": 1.5
+            value_of(&c, &["type"]),
+            ResolvedValue::Typography(ResolvedTypography {
+                font_family: ResolvedFontFamily(vec!["Inter".to_string()]),
+                font_size: px(2.0),
+                font_weight: ResolvedFontWeight(700.0),
+                letter_spacing: px(0.0),
+                line_height: ResolvedNumber(1.5),
             })
         );
-        assert_eq!(json_of(&c, &["type"])["type"], "typography");
     }
 
     #[test]
@@ -1250,9 +1375,15 @@ mod tests {
             "b": {{"$type": "border", "$value": {{"color": {RED}, "width": {{"value": 1, "unit": "px"}}, "style": "{{d}}"}}}}
         }}"##
         ));
+        let ResolvedValue::Border(b) = value_of(&c, &["b"]) else {
+            panic!("not a border")
+        };
         assert_eq!(
-            json_of(&c, &["b"])["value"]["style"],
-            serde_json::json!({"dashArray": [{"value": 1.0, "unit": "px"}], "lineCap": "butt"})
+            b.style,
+            ResolvedStrokeStyle::Dashed(ResolvedDashedStroke {
+                dash_array: vec![px(1.0)],
+                line_cap: LineCap::Butt,
+            })
         );
     }
 
@@ -1269,17 +1400,65 @@ mod tests {
         }}"##
         ));
         let positions = |p: &str| -> Vec<f64> {
-            json_of(&c, &[p])["value"]["stops"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .map(|s| s["position"].as_f64().unwrap())
-                .collect()
+            let ResolvedValue::Gradient(g) = value_of(&c, &[p]) else {
+                panic!("not a gradient")
+            };
+            g.stops.iter().map(|s| s.position).collect()
         };
         assert_eq!(positions("base"), [0.0]);
         assert_eq!(positions("tok"), [0.0]);
         assert_eq!(positions("alias"), [0.0, 1.0]);
         // base, then alias (base + one), then the aliased 7 clamped to 1.
         assert_eq!(positions("nested"), [0.0, 0.0, 1.0, 1.0]);
+    }
+    mod equality {
+        use std::collections::HashSet;
+        use std::hash::{BuildHasher, RandomState};
+
+        use super::super::*;
+
+        fn px(value: f64) -> ResolvedValue {
+            ResolvedValue::Dimension(ResolvedDimension {
+                value,
+                unit: DimensionUnit::Px,
+            })
+        }
+
+        #[test]
+        fn negative_zero_equals_zero_and_hashes_the_same() {
+            let state = RandomState::new();
+            assert_eq!(px(0.0), px(-0.0));
+            assert_eq!(state.hash_one(px(0.0)), state.hash_one(px(-0.0)));
+        }
+
+        #[test]
+        fn different_values_are_not_equal() {
+            assert_ne!(px(4.0), px(8.0));
+            assert_ne!(px(4.0), ResolvedValue::Number(ResolvedNumber(4.0)));
+        }
+
+        #[test]
+        fn a_missing_color_component_differs_from_zero() {
+            let color = |first| {
+                ResolvedValue::Color(ResolvedColor {
+                    color_space: ColorSpace::Srgb,
+                    components: [first, Some(0.0), Some(0.0)],
+                    alpha: 1.0,
+                    hex: None,
+                })
+            };
+            assert_ne!(color(None), color(Some(0.0)));
+            let state = RandomState::new();
+            assert_eq!(
+                state.hash_one(color(Some(0.5))),
+                state.hash_one(color(Some(0.5)))
+            );
+        }
+
+        #[test]
+        fn resolved_values_deduplicate_in_a_set() {
+            let set: HashSet<ResolvedValue> = [px(4.0), px(4.0), px(8.0)].into_iter().collect();
+            assert_eq!(set.len(), 2);
+        }
     }
 }

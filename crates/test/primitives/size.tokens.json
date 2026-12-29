@@ -1,0 +1,45 @@
+{
+    "radius": {
+        "$type": "dimension",
+        "$root": {
+            "$value": {
+                "value": 0.25,
+                "unit": "rem"
+            }
+        },
+        "none": {
+            "$value": {
+                "value": 0,
+                "unit": "rem"
+            }
+        },
+        "full": {
+            "$value": {
+                "value": 9999,
+                "unit": "rem"
+            }
+        }
+    },
+    "size": {
+        "$type": "dimension",
+        "0": { "$value": { "value": 0, "unit": "rem" } },
+        "1": { "$value": { "value": 0.125, "unit": "rem" } },
+        "2": { "$value": { "value": 0.25, "unit": "rem" } },
+        "3": { "$value": { "value": 0.5, "unit": "rem" } },
+        "4": { "$value": { "value": 0.75, "unit": "rem" } },
+        "5": { "$value": { "value": 1, "unit": "rem" } },
+        "6": { "$value": { "value": 1.5, "unit": "rem" } },
+        "7": { "$value": { "value": 2, "unit": "rem" } },
+        "8": { "$value": { "value": 3, "unit": "rem" } }
+    },
+    "spacing": {
+        "$type": "dimension",
+        "none": { "$value": "{size.0}" },
+        "xs": { "$value": "{size.2}" },
+        "sm": { "$value": "{size.3}" },
+        "md": { "$value": "{size.4}" },
+        "lg": { "$value": "{size.5}" },
+        "xl": { "$value": "{size.6}" },
+        "2xl": { "$value": "{size.7}" }
+    }
+}

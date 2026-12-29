@@ -1,11 +1,14 @@
-//! The `lexer` module provides functionality for tokenizing JSON input while preserving span information.
+//! The `lexer` module provides functionality for tokenizing JSON and JSONC-style input while preserving span information.
 //! It uses the `logos` crate for efficient lexing and defines a `Token` enum that represents the different types of tokens in JSON.
 
 use chumsky::span::SimpleSpan;
 use logos::Logos;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Logos)]
-#[logos(skip r"[ \t\r\n\f]+")]
+#[logos(skip(
+    r"[ \t\r\n\f]+|//[^\r\n]*|/\*([^*]|\*+[^*/])*\*+/",
+    allow_greedy = true
+))]
 pub enum Token {
     #[token("false", |_| false)]
     #[token("true", |_| true)]
@@ -104,6 +107,7 @@ fn read_hex4(chars: &mut std::str::Chars<'_>) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use chumsky::span::Span;
 
     fn lex_string(input: &str) -> String {
         match lex_json(input).next() {
@@ -119,5 +123,29 @@ mod tests {
         assert_eq!(lex_string(r#""\u0041""#), "A");
         assert_eq!(lex_string(r#""\ud83d\ude00""#), "\u{1F600}");
         assert_eq!(lex_string(r#""\ud83d""#), "\u{FFFD}");
+    }
+
+    #[test]
+    fn skips_comments_and_preserves_token_spans() {
+        let input = "/* block */ true // line\nfalse";
+        let tokens = lex_json(input).collect::<Vec<_>>();
+
+        assert_eq!(tokens.len(), 2);
+        assert_eq!(
+            tokens[0],
+            (Token::Boolean(true), SimpleSpan::new((), 12..16))
+        );
+        assert_eq!(
+            tokens[1],
+            (Token::Boolean(false), SimpleSpan::new((), 25..30))
+        );
+    }
+
+    #[test]
+    fn comment_markers_inside_strings_are_not_comments() {
+        assert_eq!(
+            lex_string(r#""https://example.com/*path*/""#),
+            "https://example.com/*path*/"
+        );
     }
 }

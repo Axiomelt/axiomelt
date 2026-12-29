@@ -212,7 +212,10 @@ mod tests {
         let b = member(&arena, a, "b");
         let arr = items(&arena, b);
 
-        assert_eq!([a, b, arr[0], arr[1]], [NodeId(1), NodeId(2), NodeId(3), NodeId(4)]);
+        assert_eq!(
+            [a, b, arr[0], arr[1]],
+            [NodeId(1), NodeId(2), NodeId(3), NodeId(4)]
+        );
     }
 
     #[test]
@@ -278,10 +281,7 @@ mod tests {
         assert_eq!(&input[key_span.span.clone()], r#""abc""#);
 
         assert_eq!(members[0].span.source_id, source);
-        assert_eq!(
-            &input[members[0].span.span.clone()],
-            r#""abc": [10, "x"]"#
-        );
+        assert_eq!(&input[members[0].span.span.clone()], r#""abc": [10, "x"]"#);
 
         let arr = members[0].value;
         assert_eq!(&input[arena.get(arr).span.span.clone()], r#"[10, "x"]"#);

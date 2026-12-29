@@ -1,0 +1,10 @@
+#:schema ../config.schema.json
+extends = "../base.toml"
+
+logLevel = "debug"
+
+[css]
+enabled = true
+
+[tailwind]
+enabled = true

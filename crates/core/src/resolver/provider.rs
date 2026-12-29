@@ -48,7 +48,9 @@ impl SourceProvider for MemorySources {
 /// Resolves `relative` against the directory of the document at `base`.
 pub fn join(base: &str, relative: &str) -> String {
     let dir = base.rfind('/').map_or("", |i| &base[..i]);
-    if dir.is_empty() {
+    if dir.is_empty() && base.starts_with('/') {
+        normalize(&format!("/{relative}"))
+    } else if dir.is_empty() {
         normalize(relative)
     } else {
         normalize(&format!("{dir}/{relative}"))
@@ -56,8 +58,9 @@ pub fn join(base: &str, relative: &str) -> String {
 }
 
 /// Drops `.` and empty segments and applies `..`. Leading `..` that cannot be applied are kept, so a resolver in a
-/// subdirectory can still reach a sibling directory.
+/// subdirectory can still reach a sibling directory. A leading `/` is kept, and `..` cannot climb above it.
 pub fn normalize(path: &str) -> String {
+    let rooted = path.starts_with('/');
     let mut out: Vec<&str> = Vec::new();
     for seg in path.split('/') {
         match seg {
@@ -65,19 +68,28 @@ pub fn normalize(path: &str) -> String {
             ".." => {
                 if matches!(out.last(), Some(last) if *last != "..") {
                     out.pop();
-                } else {
+                } else if !rooted {
                     out.push("..");
                 }
             }
             s => out.push(s),
         }
     }
-    out.join("/")
+    let joined = out.join("/");
+    if rooted { format!("/{joined}") } else { joined }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn absolute_paths_stay_absolute() {
+        assert_eq!(normalize("/a/./b/../c.json"), "/a/c.json");
+        assert_eq!(normalize("/../a"), "/a");
+        assert_eq!(join("/tmp/r.json", "base.json"), "/tmp/base.json");
+        assert_eq!(join("/r.json", "base.json"), "/base.json");
+    }
 
     #[test]
     fn join_resolves_against_the_document_directory() {

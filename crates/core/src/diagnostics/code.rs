@@ -16,6 +16,7 @@ pub enum DiagnosticCode {
     InvalidPropertyShape = 1002,
     InvalidName = 1003,
     InvalidNodeShape = 1004,
+    UnknownProperty = 1005,
     // 2xxx: Reference errors
     InvalidReference = 2001,
     UnresolvedReference = 2002,
@@ -54,6 +55,11 @@ pub enum DiagnosticCode {
 
 /// Categorizes the type of diagnostic message, allowing for better organization and filtering of diagnostics.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize),
+    serde(rename_all = "camelCase")
+)]
 pub enum DiagnosticCategory {
     /// Source file / JSON parsing errors, such as invalid syntax or duplicate keys.
     Source,
@@ -192,6 +198,12 @@ impl DiagnosticCode {
                 category: self.category(),
                 title: "Invalid Node Shape",
                 doc_slug: "invalid-node-shape",
+            },
+            Self::UnknownProperty => DiagnosticCodeInfo {
+                default_severity,
+                category: self.category(),
+                title: "Unknown Property",
+                doc_slug: "unknown-property",
             },
             Self::InvalidReference => DiagnosticCodeInfo {
                 default_severity,
