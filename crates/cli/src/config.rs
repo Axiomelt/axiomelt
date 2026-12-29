@@ -56,10 +56,6 @@ pub struct CssConfig {
     pub expand_composites: bool,
 
     #[serde(default)]
-    /// For each group, add a comment with the group's description if present. By default, this is disabled.
-    pub add_group_comments: bool,
-
-    #[serde(default)]
     /// For each token, add the description as a CSS comment if present. By default, this is disabled.
     pub add_token_comments: bool,
 
@@ -85,7 +81,6 @@ impl Default for CssConfig {
             prefix: None,
             resolve_aliases: false,
             expand_composites: false,
-            add_group_comments: false,
             add_token_comments: false,
             generate_header: true,
             custom_header: None,

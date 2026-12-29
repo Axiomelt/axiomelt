@@ -17,8 +17,6 @@ pub enum OutputFormats {
     Css,
     /// Output format for Tailwind CSS files.
     TailwindCss,
-    /// Output for Markdown files using Google Labs DESIGN.md system
-    Markdown,
 }
 
 impl Display for OutputFormats {
@@ -26,7 +24,6 @@ impl Display for OutputFormats {
         match self {
             Self::Css => write!(f, "CSS"),
             Self::TailwindCss => write!(f, "Tailwind CSS"),
-            Self::Markdown => write!(f, "Markdown"),
         }
     }
 }

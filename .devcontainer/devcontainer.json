@@ -3,18 +3,10 @@
 {
 	"name": "Rust",
 	// Or use a Dockerfile or Docker Compose file. More info: https://containers.dev/guide/dockerfile
-	"image": "mcr.microsoft.com/devcontainers/rust:2-1-trixie",
+	"image": "mcr.microsoft.com/devcontainers/rust:trixie",
 	"features": {
-		"ghcr.io/devcontainers/features/rust:1": {
-			"version": "latest",
-			"profile": "minimal",
-			"targets": "aarch64-unknown-linux-gnu",
-			"components": "rust-analyzer,rust-src,rustfmt,clippy"
-		},
-		"ghcr.io/lee-orr/rusty-dev-containers/rust_windows_msvc:0": {},
-		"ghcr.io/lee-orr/rusty-dev-containers/wasm32-unknown-unknown:0": {},
-		"ghcr.io/devcontainers/features/python:1": {
-			"installTools": true,
+		"ghcr.io/devcontainers/features/python:1.8.2": {
+			"installTools": false,
 			"version": "3.12"
 		},
 		"ghcr.io/devcontainer-community/devcontainer-features/astral.sh-uv:1": {

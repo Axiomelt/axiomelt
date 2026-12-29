@@ -19,7 +19,7 @@ use tokenfoundry_core::resolver::{ProviderError, SourceProvider};
 use tracing::{debug, info};
 use tracing_subscriber::EnvFilter;
 
-use crate::commands::{build::build, tree::print_tree};
+use crate::commands::{build::build, inspect::inspect, tree::print_tree};
 
 struct FileSources;
 
@@ -101,17 +101,15 @@ fn config_env() -> Env {
 fn main() -> Result<()> {
     let args = Args::parse();
 
+    // Get the configuration file path
+    let config_file = get_config_file(&args.config)?;
+
     let config: Config = Figment::from(Serialized::defaults(Config::default()))
-        .merge(Toml::file("tokenfoundry.toml"))
+        .merge(Toml::file(config_file))
         .merge(config_env())
         .merge(Serialized::defaults(CliOverrides::from(args.cli_overrides)))
         .extract()
         .map_err(|e| miette!("failed to extract configuration: {e}"))?;
-
-    // Get the configuration file path
-    let _config_file = get_config_file(&args.config)?;
-
-    println!("Using configuration: {:?}", config);
 
     // Initialize logging if requested
     init_logging(config.log_level)?;
@@ -129,8 +127,13 @@ fn main() -> Result<()> {
         Commands::Check { config } => {
             debug!("checking configuration: {}", config);
         }
-        Commands::Inspect { token } => {
-            debug!("inspecting token: {:?}", token);
+        Commands::Inspect {
+            file,
+            path,
+            set,
+            json,
+        } => {
+            return inspect(&file, path.as_deref(), &set, json);
         }
         Commands::Tree {
             resolver,

@@ -20,6 +20,12 @@ pub(crate) fn build(resolver: &Path, config: &Config) -> Result<()> {
         output_formats.push(Box::new(TailwindCssOutput::new()));
     }
 
+    if output_formats.is_empty() {
+        return Err(miette::miette!(
+            "No output formats enabled in the configuration."
+        ));
+    }
+
     for format in output_formats.iter() {
         info!("Building with format: {}", format.format());
         format.output(resolver, config)?;

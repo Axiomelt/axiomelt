@@ -84,11 +84,18 @@ pub enum Commands {
         #[arg(long)]
         config: bool,
     },
-    /// Allows you to inspect what token-foundry understands about your project
+    /// Trace a token or group: values, definitions, references and variation across contexts
     Inspect {
-        /// Allows you to inspect the given token or group by name
-        #[arg(short, long)]
-        token: Option<String>,
+        /// A resolver document or a single token file
+        file: PathBuf,
+        /// The token or group, like `color.brand.primary`. Omit for the whole file.
+        path: Option<String>,
+        /// Fix a modifier context, like `theme=dark`. Modifiers that are not set are all traced.
+        #[arg(short, long = "set", value_name = "MODIFIER=CONTEXT")]
+        set: Vec<String>,
+        /// Print the report as JSON
+        #[arg(long)]
+        json: bool,
     },
     /// Compile a resolver file and print the token tree as JSON
     Tree {

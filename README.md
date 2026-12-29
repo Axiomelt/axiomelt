@@ -42,6 +42,21 @@ The generator writes JSON to standard output. TOML files can reference the schem
 The CLI uses camelCase keys such as `logLevel` and `resolveAliases`;
 configuration inheritance via `extends` is not implemented.
 
+## Inspecting tokens
+
+`inspect` traces a token or group through a resolver document or a single token file:
+
+```sh
+tokenfoundry inspect tokens.resolver.json color.primary     # one token
+tokenfoundry inspect tokens.resolver.json color             # a group
+tokenfoundry inspect tokens.resolver.json color.primary --set theme=dark
+tokenfoundry inspect colors.tokens.json --json              # the whole file, as JSON
+```
+
+A token report shows the resolved and authored values, alias chain, references in both directions, metadata,
+and every layer that defined the token. Without `--set`, every modifier context is traced and identical results
+are grouped together. A group report lists its tokens with their values; use `--json` for tooling.
+
 ## CSS output
 
 The CSS build is experimental. For example:
