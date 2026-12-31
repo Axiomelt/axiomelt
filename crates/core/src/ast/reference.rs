@@ -208,7 +208,7 @@ fn unescape_segment(segment: &str) -> Result<String, JsonReferenceParseError> {
 
 /// Contains the various external reference types (those that are not in the document itself)
 /// This contains references to files (absolute or relative) or URLs (http, https, ftp, etc.) that point to external resources.
-/// In tokenfoundry, we only support files, but this is here to allow for future expansion to support other types of external references.
+/// In Axiomelt, we only support files, but this is here to allow for future expansion to support other types of external references.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum DocumentReference {
     /// Relative file reference, which is an external reference to a file that is relative to the current document's location.
@@ -218,7 +218,7 @@ pub enum DocumentReference {
 }
 
 impl DocumentReference {
-    /// Checks if the external reference is supported by the tokenfoundry library. Currently, only file references (relative, absolute, and file URI) are supported.
+    /// Checks if the external reference is supported by the Axiomelt library. Currently, only file references (relative, absolute, and file URI) are supported.
     pub fn is_supported(&self) -> bool {
         match self {
             DocumentReference::RelativeFile(_) => true,

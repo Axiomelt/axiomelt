@@ -4,8 +4,8 @@
 use std::path::Path;
 
 use miette::{Result, miette};
-use tokenfoundry_cli::args::Aliases;
-use tokenfoundry_core::{
+use axiomelt_cli::args::Aliases;
+use axiomelt_core::{
     compilation::Compilation,
     model::{AliasMode, Node},
     resolver::Input,

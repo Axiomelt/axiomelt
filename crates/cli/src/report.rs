@@ -4,7 +4,7 @@
 use std::fmt;
 
 use miette::{Diagnostic, LabeledSpan, NamedSource, Severity, SourceCode};
-use tokenfoundry_core::diagnostics::report::{DiagnosticReport, ReportLabelKind, ReportSeverity};
+use axiomelt_core::diagnostics::report::{DiagnosticReport, ReportLabelKind, ReportSeverity};
 
 #[derive(Debug)]
 pub struct CliDiagnostic {

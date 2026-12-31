@@ -206,7 +206,7 @@ mod tests {
 
     #[test]
     fn a_file_on_disk_is_read_through_the_same_path() {
-        let path = std::env::temp_dir().join("tokenfoundry_register_test.json");
+        let path = std::env::temp_dir().join("axiomelt_register_test.json");
         std::fs::write(&path, "{\"x\": 2}").unwrap();
         let mut map = SourceMap::new();
         let mut diags = DiagnosticStore::new();
@@ -223,7 +223,7 @@ mod tests {
         let mut map = SourceMap::new();
         let mut diags = DiagnosticStore::new();
         assert!(
-            map.register("/no/such/tokenfoundry.json", &mut diags)
+            map.register("/no/such/axiomelt.json", &mut diags)
                 .is_err()
         );
         assert_eq!(diags.diagnostics().len(), 1);

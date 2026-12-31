@@ -9,7 +9,7 @@ pub use css::*;
 use miette::Result;
 pub use tailwind::*;
 
-use tokenfoundry_cli::config::Config;
+use axiomelt_cli::config::Config;
 
 #[derive(Debug, Clone)]
 pub enum OutputFormats {

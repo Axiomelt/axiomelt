@@ -2,7 +2,7 @@ use std::io::{self, Write};
 
 use miette::{IntoDiagnostic, Result};
 use schemars::generate::SchemaSettings;
-use tokenfoundry_cli::config::Config;
+use axiomelt_cli::config::Config;
 
 fn main() -> Result<()> {
     let schema = SchemaSettings::draft2020_12()

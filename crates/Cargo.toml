@@ -5,6 +5,14 @@ members = ["cli", "core", "json-spanned"]
 [workspace.package]
 authors = ["Kyle Gagnon"]
 edition = "2024"
+version = "0.1.0"
+repository = "https://github.com/Axiomelt/axiomelt"
+description = "A static-analysis DTCG compiler and design system toolchain"
+license = "MIT"
+
+[profile.dist]
+inherits = "release"
+lto = "thin"
 
 [workspace.dependencies]
 serde = { version = "1.0", features = ["derive"] }

@@ -11,15 +11,15 @@ use figment::{
     providers::{Env, Format, Serialized, Toml},
 };
 use miette::{IntoDiagnostic, Result, miette};
-use tokenfoundry_cli::{
+use axiomelt_cli::{
     args::{Args, CliOverrides, Commands, LogLevel},
     config::Config,
 };
-use tokenfoundry_core::resolver::{ProviderError, SourceProvider};
+use axiomelt_core::resolver::{ProviderError, SourceProvider};
 use tracing::{debug, info};
 use tracing_subscriber::EnvFilter;
 
-use crate::commands::{build::build, inspect::inspect, tree::print_tree};
+use crate::commands::{build::build, check::check, inspect::inspect, tree::print_tree};
 
 struct FileSources;
 
@@ -66,7 +66,7 @@ fn get_config_file(config: &Option<PathBuf>) -> Result<PathBuf> {
         Some(config_file) => config_file.clone(),
         None => {
             debug!("no configuration file specified, using default configuration");
-            PathBuf::from("tokenfoundry.toml")
+            PathBuf::from("axiomelt.toml")
         }
     };
 
@@ -74,7 +74,7 @@ fn get_config_file(config: &Option<PathBuf>) -> Result<PathBuf> {
 }
 
 fn config_env() -> Env {
-    Env::prefixed("TOKENFOUNDRY_")
+    Env::prefixed("AXIOMELT_")
         .split("__")
         .map(|key| {
             let mut result = String::new();
@@ -104,8 +104,27 @@ fn main() -> Result<()> {
     // Get the configuration file path
     let config_file = get_config_file(&args.config)?;
 
-    let config: Config = Figment::from(Serialized::defaults(Config::default()))
-        .merge(Toml::file(config_file))
+    let checking_config = matches!(&args.command, Commands::Check { config: true, .. });
+    let config_text = if checking_config {
+        match std::fs::read_to_string(&config_file) {
+            Ok(text) => Some(text),
+            Err(e) if args.config.is_none() && e.kind() == std::io::ErrorKind::NotFound => None,
+            Err(e) => return Err(miette!("cannot read {}: {e}", config_file.display())),
+        }
+    } else {
+        None
+    };
+
+    let figment = Figment::from(Serialized::defaults(Config::default()));
+    let figment = if checking_config {
+        match &config_text {
+            Some(text) => figment.merge(Toml::string(text)),
+            None => figment,
+        }
+    } else {
+        figment.merge(Toml::file(config_file))
+    };
+    let config: Config = figment
         .merge(config_env())
         .merge(Serialized::defaults(CliOverrides::from(args.cli_overrides)))
         .extract()
@@ -117,16 +136,17 @@ fn main() -> Result<()> {
     // Run the appropriate command
     match args.command {
         Commands::Init => {
-            debug!("initializing new tokenfoundry project in current directory");
+            debug!("initializing new Axiomelt project in current directory");
         }
         Commands::Build { resolver } => {
             info!("Building project...");
 
             return build(&resolver, &config);
         }
-        Commands::Check { config } => {
-            debug!("checking configuration: {}", config);
-        }
+        Commands::Check {
+            resolver,
+            config: check_config,
+        } => return check(resolver.as_deref(), check_config.then_some(&config)),
         Commands::Inspect {
             file,
             path,

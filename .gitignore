@@ -1,1 +1,7 @@
 /target
+
+# Ignore Axiomelt configuration files
+axiomelt.toml
+axiomelt.*.toml
+crates/cli/output/
+crates/output/

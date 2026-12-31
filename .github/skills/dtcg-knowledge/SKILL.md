@@ -1,12 +1,12 @@
 ---
 name: dtcg-knowledge
-description: 'Project-first Design Tokens Community Group (DTCG) 2025.10 guidance for the tokenfoundry Rust compiler. Use for token and resolver parsing, normalization, validation, semantic checks (such as hoisting), architecture decisions, and DTCG-compliant examples that must stay current and accurate.'
+description: 'Project-first Design Tokens Community Group (DTCG) 2025.10 guidance for the Axiomelt Rust compiler. Use for token and resolver parsing, normalization, validation, semantic checks (such as hoisting), architecture decisions, and DTCG-compliant examples that must stay current and accurate.'
 argument-hint: 'Question or goal needing DTCG expertise'
 ---
 
 # DTCG Knowledge
 
-This skill is primarily for the current tokenfoundry project, a Rust compiler that consumes DTCG resolver and token files and produces outputs.
+This skill is primarily for the current Axiomelt project, a Rust compiler that consumes DTCG resolver and token files and produces outputs.
 
 Primary purpose: inject accurate, current context about what DTCG is and how its 2025.10 rules apply to this compiler project.
 

@@ -3,8 +3,8 @@ use std::fs::create_dir_all;
 use std::path::Path;
 
 use miette::{Result, miette};
-use tokenfoundry_cli::config::{Config, CssConfig};
-use tokenfoundry_core::analysis::Analysis;
+use axiomelt_cli::config::{Config, CssConfig};
+use axiomelt_core::analysis::Analysis;
 use tracing::info;
 
 use crate::FileSources;
@@ -196,7 +196,7 @@ fn escape_css_string(value: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tokenfoundry_core::resolver::MemorySources;
+    use axiomelt_core::resolver::MemorySources;
 
     fn analysis(resolver: &str) -> Analysis {
         Analysis::compile("resolver.json", resolver, &MemorySources::new())

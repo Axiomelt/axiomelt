@@ -1,11 +1,11 @@
 //! Benchmarks on the design system in `crates/test`, which is a real project rather than a synthetic one.
-//! Run with `cargo bench -p tokenfoundry-core`; add a name to run one group, for example `-- analysis`.
+//! Run with `cargo bench -p axiomelt-core`; add a name to run one group, for example `-- analysis`.
 
 use std::hint::black_box;
 use std::path::Path;
 
 use criterion::{BatchSize, Criterion, criterion_group, criterion_main};
-use tokenfoundry_core::{
+use axiomelt_core::{
     analysis::Analysis,
     compilation::Compilation,
     resolver::{Input, MemorySources},

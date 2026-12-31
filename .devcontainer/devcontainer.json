@@ -12,6 +12,9 @@
 		"ghcr.io/devcontainer-community/devcontainer-features/astral.sh-uv:1": {
 			"shellautocompletion": true,
 			"version": "latest"
+		},
+		"ghcr.io/devcontainers-extra/features/zig:1": {
+			"version": "latest"
 		}
 	},
 	"customizations": {

@@ -6,7 +6,7 @@
 
 use std::path::PathBuf;
 
-use tokenfoundry_core::{
+use axiomelt_core::{
     ast::{
         resolve::{
             ResolvedColor, ResolvedDimension, ResolvedFontFamily, ResolvedFontWeight,

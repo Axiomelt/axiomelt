@@ -1,6 +1,6 @@
 //! CSS value formatting for resolved tokens.
 
-use tokenfoundry_core::ast::{
+use axiomelt_core::ast::{
     resolve::{
         ResolvedColor, ResolvedCubicBezier, ResolvedDimension, ResolvedDuration,
         ResolvedFontFamily, ResolvedShadowLayer, ResolvedStrokeStyle, ResolvedValue,

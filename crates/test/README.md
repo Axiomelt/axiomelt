@@ -1,6 +1,6 @@
 # Test Project
 
-Use this directory as the root of testing for the token foundry project.
+Use this directory as the root of testing for the Axiomelt project.
 
 The `spacing` modifier selects a shared `spacing.none` through `spacing.2xl`
 scale. Its default `normal` scale is defined in `primitives/size.tokens.json`;
@@ -8,6 +8,6 @@ scale. Its default `normal` scale is defined in `primitives/size.tokens.json`;
 For example, from `crates/`:
 
 ```sh
-cargo run -p tokenfoundry-cli -- tree test/test.resolver.json --set spacing=compact
-cargo run -p tokenfoundry-cli -- tree test/test.resolver.json --set spacing=comfy
+cargo run -p axiomelt-cli -- tree test/test.resolver.json --set spacing=compact
+cargo run -p axiomelt-cli -- tree test/test.resolver.json --set spacing=comfy
 ```

@@ -5,7 +5,7 @@ use figment::{
     providers::{Format, Serialized, Toml},
 };
 use serde_json::{Value, json};
-use tokenfoundry_cli::{args::LogLevel, config::Config};
+use axiomelt_cli::{args::LogLevel, config::Config};
 
 #[test]
 fn generated_schema_matches_cli_config_and_checked_in_schema() {
@@ -66,43 +66,48 @@ enabled = true
 
 #[test]
 fn cli_and_environment_overrides_use_camel_case_config_keys() {
-    let output = Command::new(env!("CARGO_BIN_EXE_tokenfoundry-cli"))
-        .current_dir(env!("CARGO_MANIFEST_DIR"))
+    let dir = tempfile::tempdir().unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_axiomelt-cli"))
+        .current_dir(dir.path())
         .env_clear()
-        .env("TOKENFOUNDRY_LOG_LEVEL", "info")
-        .env("TOKENFOUNDRY_CSS__RESOLVE_ALIASES", "true")
+        .env("AXIOMELT_LOG_LEVEL", "info")
+        .env("AXIOMELT_CSS__RESOLVE_ALIASES", "true")
         .args(["--log-level", "error", "check", "--config"])
         .output()
         .expect("run CLI");
     assert!(output.status.success(), "{:?}", output);
     let stdout = String::from_utf8(output.stdout).unwrap();
-    assert!(stdout.contains("log_level: Error"), "{stdout}");
-    assert!(stdout.contains("resolve_aliases: Some(true)"), "{stdout}");
+    assert!(stdout.contains("logLevel = \"error\""), "{stdout}");
+    assert!(stdout.contains("resolveAliases = true"), "{stdout}");
 }
 
 #[test]
 fn environment_log_level_overrides_toml() {
-    let output = Command::new(env!("CARGO_BIN_EXE_tokenfoundry-cli"))
-        .current_dir(env!("CARGO_MANIFEST_DIR"))
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("axiomelt.toml"), "logLevel = 'debug'").unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_axiomelt-cli"))
+        .current_dir(dir.path())
         .env_clear()
-        .env("TOKENFOUNDRY_LOG_LEVEL", "info")
+        .env("AXIOMELT_LOG_LEVEL", "info")
         .args(["check", "--config"])
         .output()
         .expect("run CLI");
     assert!(output.status.success(), "{:?}", output);
     let stdout = String::from_utf8(output.stdout).unwrap();
-    assert!(stdout.contains("log_level: Info"), "{stdout}");
+    assert!(stdout.contains("logLevel = \"info\""), "{stdout}");
 }
 
 #[test]
 fn cli_reads_camel_case_log_level_from_toml() {
-    let output = Command::new(env!("CARGO_BIN_EXE_tokenfoundry-cli"))
-        .current_dir(env!("CARGO_MANIFEST_DIR"))
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("axiomelt.toml"), "logLevel = 'debug'").unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_axiomelt-cli"))
+        .current_dir(dir.path())
         .env_clear()
         .args(["check", "--config"])
         .output()
         .expect("run CLI");
     assert!(output.status.success(), "{:?}", output);
     let stdout = String::from_utf8(output.stdout).unwrap();
-    assert!(stdout.contains("log_level: Debug"), "{stdout}");
+    assert!(stdout.contains("logLevel = \"debug\""), "{stdout}");
 }

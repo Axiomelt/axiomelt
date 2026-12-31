@@ -7,10 +7,11 @@
       "description": "CSS configuration. By default, if this is not specified, CSS features are disabled.",
       "$ref": "#/$defs/CssConfig",
       "default": {
-        "addGroupComments": false,
         "addTokenComments": false,
+        "customHeader": null,
         "enabled": false,
         "expandComposites": false,
+        "generateHeader": true,
         "prefix": null,
         "resolveAliases": false
       }
@@ -46,15 +47,18 @@
     "CssConfig": {
       "type": "object",
       "properties": {
-        "addGroupComments": {
-          "description": "For each group, add a comment with the group's description if present. By default, this is disabled.",
-          "type": "boolean",
-          "default": false
-        },
         "addTokenComments": {
           "description": "For each token, add the description as a CSS comment if present. By default, this is disabled.",
           "type": "boolean",
           "default": false
+        },
+        "customHeader": {
+          "description": "Custom header content. By default, this is null.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
         },
         "enabled": {
           "description": "Whether or not to enable CSS variable generation. By default, this is disabled.",
@@ -64,6 +68,11 @@
           "description": "Expands all CSS composite tokens into individual CSS variables. By default, this is disabled.",
           "type": "boolean",
           "default": false
+        },
+        "generateHeader": {
+          "description": "Whether or not to generate a header, whether the auto-generated header or a custom one passed by custom_header.",
+          "type": "boolean",
+          "default": true
         },
         "prefix": {
           "description": "The prefix to be used for all CSS variables. By default, no prefix is applied.",

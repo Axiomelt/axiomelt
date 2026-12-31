@@ -1,4 +1,4 @@
-# Tokenfoundry Copilot Instructions
+# Axiomelt Copilot Instructions
 
 This repository is building a Rust compiler that consumes DTCG token files and resolver files, then compiles them into one or more output targets.
 

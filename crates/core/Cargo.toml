@@ -1,9 +1,10 @@
 [package]
-name = "tokenfoundry-core"
-description = "Core library for TokenFoundry"
+name = "axiomelt-core"
+description = "Core library for Axiomelt"
 version = "0.1.0"
 authors.workspace = true
 edition.workspace = true
+publish = false
 
 [features]
 # Derives `serde::Serialize` on the output model, so a host can emit JSON.
@@ -29,3 +30,6 @@ criterion = "0.8.2"
 [[bench]]
 name = "compile"
 harness = false
+
+[package.metadata.dist]
+dist = false

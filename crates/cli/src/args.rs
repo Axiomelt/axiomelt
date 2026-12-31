@@ -71,17 +71,20 @@ pub struct Args {
 
 #[derive(Subcommand, Debug, Clone, Deserialize, Serialize)]
 pub enum Commands {
-    /// Initialize a new tokenfoundry project in the current directory
+    /// Initialize a new Axiomelt project in the current directory
     Init,
     /// Build the given outputs
     Build {
         /// The resolver document to compile
         resolver: PathBuf,
     },
-    /// Validates multiple portions of the project
+    /// Validate a resolver across all modifier contexts or inspect the effective configuration
     Check {
-        /// Checks if the configuration is valid
-        #[arg(long)]
+        /// The resolver document to validate
+        #[arg(required_unless_present = "config")]
+        resolver: Option<PathBuf>,
+        /// Validate and print the effective configuration
+        #[arg(long, required_unless_present = "resolver")]
         config: bool,
     },
     /// Trace a token or group: values, definitions, references and variation across contexts

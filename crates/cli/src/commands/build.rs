@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use miette::Result;
-use tokenfoundry_cli::config::Config;
+use axiomelt_cli::config::Config;
 use tracing::info;
 
 use crate::output::{CssOutput, Output, TailwindCssOutput};
@@ -41,7 +41,7 @@ mod tests {
     #[test]
     fn enabled_tailwind_output_writes_the_compiled_variables() {
         let root = std::env::temp_dir().join(format!(
-            "tokenfoundry-tailwind-build-test-{}-{}",
+            "axiomelt-tailwind-build-test-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
@@ -69,7 +69,7 @@ mod tests {
         .unwrap();
         let config = Config {
             output: Some(root.clone()),
-            tailwind: tokenfoundry_cli::config::TailwindCssConfig { enabled: true },
+            tailwind: axiomelt_cli::config::TailwindCssConfig { enabled: true },
             ..Config::default()
         };
 

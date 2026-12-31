@@ -12,7 +12,7 @@ use std::{
 use miette::{IntoDiagnostic, Result, miette};
 use serde::Serialize;
 use serde_json::{Value, json};
-use tokenfoundry_core::{
+use axiomelt_core::{
     ast::token::AnyToken,
     compilation::{Compilation, DefinitionReport},
     diagnostics::{

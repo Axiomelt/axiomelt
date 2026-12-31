@@ -5,6 +5,11 @@
       "resolved": "ghcr.io/devcontainer-community/devcontainer-features/astral.sh-uv@sha256:36f95b90080248a05aba7b1b3cecf8018bb6d7222f6274f03f050b502abd4fe7",
       "integrity": "sha256:36f95b90080248a05aba7b1b3cecf8018bb6d7222f6274f03f050b502abd4fe7"
     },
+    "ghcr.io/devcontainers-extra/features/zig:1": {
+      "version": "1.1.2",
+      "resolved": "ghcr.io/devcontainers-extra/features/zig@sha256:050ea23ff551aeb7609801a9ac4fe6379aae6371c9573ec96f35b65843cedcd5",
+      "integrity": "sha256:050ea23ff551aeb7609801a9ac4fe6379aae6371c9573ec96f35b65843cedcd5"
+    },
     "ghcr.io/devcontainers/features/python:1.8.2": {
       "version": "1.8.2",
       "resolved": "ghcr.io/devcontainers/features/python@sha256:3ef2d12f8b479739b5975db7029250302b9b695c31103b8d409978fa27e9fbb5",
